@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=root/'dist'
 dist.mkdir(exist_ok=True)
-name='DelayShift-0.6.0'
+name='DelayShift-0.6.1'
 source=[
     'README.md','RELEASE.md','BUILDING.md','START-HERE.txt','LICENSE',
     '.gitignore','.gitattributes','.clang-format','.github/workflows/release.yml',
@@ -23,9 +23,12 @@ source=[
 formats=[tuple(map(int,re.findall(r'\d+',s))) for s in
          (root/'src/formats.inc').read_text().splitlines() if s.startswith('{')]
 keys=[f'{w}x{h}-{fps}'+('-hevc' if hv else '') for w,h,fps,hv,_ in formats]
-assert len(set(keys))==15
+assert len(set(keys))==len(keys) and len(keys)>=19
 installer=(root/'Install-OBS33.cmd').read_text()
-assert all(k in installer for k in keys)
+installed=re.search(r'for %%F in \(([^)]+)\) do',installer)
+assert installed and sorted(installed[1].split())==sorted(keys)
+dock=(root/'dock.html').read_text()
+assert set(map(int,re.findall(r'<option value="(\d+)"',dock)))==set(range(1,len(keys)+1))|{101,102}
 
 def package(windows):
     folder=name+('-Windows-x64' if windows else '-Source')

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
+#include "media.hpp"
 #include <string>
 #include <algorithm>
 #include <string_view>
@@ -27,7 +28,7 @@ inline int actionFor(std::string_view path) {
             return value;
         if (prefix == "/save/")
             return 1000 + value;
-        if (value > 15 && value != 101 && value != 102)
+        if (value > int(std::size(formats)) && value != 101 && value != 102)
             return 0;
         return (prefix == "/choose/audio/" ? -300 : -100) - value;
     }

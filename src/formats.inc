@@ -1,3 +1,4 @@
+// Positions are saved preset IDs. Append new formats without reordering existing ones.
 // Width, height, frame rate, HEVC flag and maximum custom video bitrate (kb/s).
 {1920,1080,60,0,6000},
 {1280,720,60,0,3800},
@@ -14,3 +15,7 @@
 {720,1280,60,0,3800},
 {1080,1920,30,0,4500},
 {720,1280,30,0,2800},
+{1664,936,60,0,5500},
+{1664,936,30,0,4000},
+{1536,864,60,0,5000},
+{1536,864,30,0,3500},

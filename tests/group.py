@@ -74,8 +74,47 @@ bool step(Endpoint& e,int i,int phase){
  obs_encoder_packet_release(&f);return unchanged;
 }
 void log(const char* name){publish();std::cout<<name<<" "<<state<<"\n";}
-int main(){
+// Run a standard one-encoder RTMP output with either a real countdown
+// or a user clip. Video timing is simulated at the encoder's native rate.
+static Format single{};
+static void checkSingle(int id,const fs::path& clips,const fs::path& clocks){
+ single=profile(id).at(0);
+ auto key=single.key();
+ defaults[key]=loadClock(clocks,single);
+ obs_encoder_get_width=[](void*)->uint32_t{return single.width;};
+ obs_encoder_get_height=[](void*)->uint32_t{return single.height;};
+ obs_get_video_info=[](VideoInfo* v){v->num=single.fps;v->den=1;return true;};
+ for(bool clip:{false,true}){
+   A=Endpoint{};B.active=false;
+   if(clip){
+     saveInfo(clips,id,true,"Test.mp4");
+     selected=loadSet(clips);
+   }
+   scan();
+   assert(A.proc&&outputs.size()==1&&tracks().size()==1);
+   auto& stream=*outputs.at(&A);
+   assert(!stream.multitrack&&stream.mediaKey()==key&&stream.engine);
+   assert(stream.engine->hasReel()==clip&&stream.engine->hasClock()!=clip);
+   assert(step(A,0,0));
+   apply(5);assert(wanted==5);
+   const int tick=60/single.fps;
+   for(int i=tick;i<420;i+=tick)assert(!step(A,i,0));
+   for(int i=420;i<=600;i+=tick)step(A,i,0);
+   assert(stream.engine->mode==Mode::Playing&&stream.engine->delay()==5*second);
+   apply(-1);
+   for(int i=600+tick;i<=1080;i+=tick){step(A,i,0);if(i%12==0)publish();}
+   assert(stream.engine->mode==Mode::Live&&!wanted&&!finishing);
+   outputs.clear();selected={};
+   std::cout<<"PASS standard RTMP "<<key<<" "<<(clip?"custom clip":"countdown")<<" and live return"<<std::endl;
+ }
+ defaults.erase(key);
+}
+int main(int argc,char** argv){
  hookup();
+ if(argc==3){
+    for(int id:{16,17,18,19})checkSingle(id,argv[1],argv[2]);
+    return 0;
+ }
  B.active=false;scan();step(A,0,0);assert(outputs.size()==1);
  apply(5);assert(wanted==5);
  for(int i=1;i<=600;i++){step(A,i,0);if(i%15==0)publish();}
@@ -158,4 +197,4 @@ int main(){
 with tempfile.TemporaryDirectory() as td:
  src=pathlib.Path(td)/'test.cpp';src.write_text(pre+segment+post)
  subprocess.run(['g++','-std=c++17','-O2','-I',str(p/'src'),str(src),'-o','group'],cwd=td,check=True)
- subprocess.run(['./group'],cwd=td,check=True)
+ subprocess.run(['./group',*sys.argv[1:]],cwd=td,check=True)

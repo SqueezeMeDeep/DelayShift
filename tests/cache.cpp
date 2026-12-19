@@ -73,12 +73,17 @@ int main(int argc, char **argv) {
     }
     assert(actionFor("/delay/600") == 600 && actionFor("/delay/0") == 0);
     assert(actionFor("/choose/audio/102") == -402 && actionFor("/choose/mute/2") == -102);
-    assert(actionFor("/choose/audio/16") == 0 && actionFor("/save/5x") == 0 && actionFor("/delay/601") == 0);
+    for (int i = 1; i <= int(std::size(formats)); ++i) {
+        assert(actionFor("/choose/audio/" + std::to_string(i)) == -300 - i);
+        assert(actionFor("/choose/mute/" + std::to_string(i)) == -100 - i);
+    }
+    assert(actionFor("/choose/audio/" + std::to_string(std::size(formats) + 1)) == 0 &&
+           actionFor("/save/5x") == 0 && actionFor("/delay/601") == 0);
     assert(actionFor("/cancel") == -7 && actionFor("/reset") == -4 && actionFor("/end") == -1);
     assert(jsonText("hello\n\"x\"") == "hello\\\"x\\\"");
     std::cout << "PASS prepared " << set.reels.size() << " tracks, " << set.milliseconds
               << " ms, audio=" << sound << "\n";
-    if (id == 102)
+    if (id == 102 || (id >= 16 && sound))
         return 0;
     auto file = dir / profile(id).front().filename();
     fs::resize_file(file, 32);

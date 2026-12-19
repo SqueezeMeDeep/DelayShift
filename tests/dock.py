@@ -47,6 +47,13 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#tag').textContent==='Offline'")
     assert loc('apply').is_disabled()
     page.locator('#video summary').click()
+    assert loc('profile').input_value()=='1'
+    for number,label in [(16,'936p60'),(17,'936p30'),(18,'864p60'),(19,'864p30')]:
+        loc('profile').select_option(str(number))
+        assert loc('profile').locator('option:checked').inner_text().startswith(label)
+        loc('choose').click()
+        page.wait_for_timeout(380)
+        assert '/choose/mute/'+str(number) in visits
     loc('profile').select_option('102')
     loc('audio').check()
     loc('choose').click()

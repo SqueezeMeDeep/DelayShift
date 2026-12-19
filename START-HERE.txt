@@ -1,4 +1,7 @@
-DelayShift 0.6.0 beta  |  OBS Studio 33.0.x  |  Windows x64
+DelayShift 0.6.1 beta  |  OBS Studio 33.0.x  |  Windows x64
+
+Enhanced Broadcasting is not required. One standard OBS stream is enough.
+New H.264 formats include 1664x936 and 1536x864 at 30 or 60 fps.
 
 1. Close OBS. Extract the entire Windows ZIP.
 2. Right-click Install-OBS33.cmd and choose Run as administrator.
@@ -7,11 +10,16 @@ DelayShift 0.6.0 beta  |  OBS Studio 33.0.x  |  Windows x64
    Advanced. Use SDR with supported H.264 or HEVC and stereo 48 kHz AAC.
 4. Choose Tools > DelayShift - Copy dock URL. Paste the private URL in
    Docks > Custom Browser Docks, name it DelayShift, then choose Apply.
-   Replace the URL if upgrading. Do not open dock.html directly.
+   From 0.6.0, refresh the existing dock. Do not open dock.html directly.
 5. Start a test stream. Wait for every output to be ready. Enter 5 and
    press Start Delay. Watch the receiving player. OBS preview stays live.
    End Delay plays through the click if already delayed, then skips ahead.
    Wait for Live before stopping OBS.
+
+For 936p or 864p, match Settings > Video > Output (Scaled) Resolution
+to 1664x936 or 1536x864. The countdown detects the outgoing format.
+For your own video, select the matching single H.264 output preset.
+Reimport the clip if you change the resolution or frame rate.
 
 The silent countdown works immediately. To use your own clip, install
 FFmpeg, restart OBS, stop streaming, and expand Hold video. Select the

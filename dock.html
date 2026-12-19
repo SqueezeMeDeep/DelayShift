@@ -103,12 +103,10 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
   <div id="import">
    <label for="profile">Stream format</label>
    <select id="profile">
-    <optgroup label="Enhanced Broadcasting">
-     <option value="101">Enhanced · Up to 1080p60</option>
-     <option value="102">Enhanced · Up to 1440p60 HEVC</option>
-    </optgroup>
     <optgroup label="Single output · H.264">
      <option value="1" selected>1080p60</option><option value="8">1080p30</option>
+     <option value="16">936p60 · 1664 × 936</option><option value="17">936p30 · 1664 × 936</option>
+     <option value="18">864p60 · 1536 × 864</option><option value="19">864p30 · 1536 × 864</option>
      <option value="2">720p60</option><option value="9">720p30</option>
      <option value="10">1440p60</option><option value="11">1440p30</option>
      <option value="4">852 × 480 · 30 fps</option><option value="5">854 × 480 · 30 fps</option>
@@ -119,7 +117,12 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
      <option value="12">1080 × 1920 · 60 fps</option><option value="14">1080 × 1920 · 30 fps</option>
      <option value="13">720 × 1280 · 60 fps</option><option value="15">720 × 1280 · 30 fps</option>
     </optgroup>
+    <optgroup label="Enhanced Broadcasting">
+     <option value="101">Enhanced · Up to 1080p60</option>
+     <option value="102">Enhanced · Up to 1440p60 HEVC</option>
+    </optgroup>
    </select>
+   <p style="margin:0 0 10px">Match your OBS output resolution and frame rate. Enhanced Broadcasting is optional.</p>
    <label class="inline"><input type="checkbox" id="audio">Include video audio</label>
    <button id="choose" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18"/></svg>Choose video…</button>
    <p>MP4, MOV, MKV, WebM or M4V. FFmpeg prepares the first 10 minutes on this PC. Short clips loop.</p>
@@ -133,7 +136,7 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
  <summary>Outputs<small id="count">Waiting for OBS</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary>
  <div class="content"><div id="tracks"></div><p id="memory"></p></div>
 </details>
-<footer><span>DelayShift 0.6.0 · Beta</span><span>OBS 33.0.x</span></footer>
+<footer><span>DelayShift 0.6.1 · Beta</span><span>OBS 33.0.x</span></footer>
 </main>
 <script>
 'use strict';

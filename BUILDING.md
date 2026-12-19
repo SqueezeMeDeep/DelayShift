@@ -1,0 +1,34 @@
+# Building DelayShift
+
+Use Linux with Python 3.10 or later, Zig 0.14.1, g++, GNU binutils, DejaVu Sans Bold and FFmpeg with drawtext, libx264, libx265 and AAC. The DLL targets 64-bit Windows. No OBS import libraries are required. The source ZIP contains the build inputs. Generated countdowns and Windows binaries are excluded from Git.
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install ziglang==0.14.1 playwright
+export ZIG="$(python3 -c 'import pathlib,ziglang; print(pathlib.Path(ziglang.__file__).parent/"zig")')"
+python3 -m playwright install chromium
+python3 tools/clocks.py
+bash tools/build.sh
+bash tests/suite.sh
+python3 tests/dock.py
+python3 tools/package.py
+```
+
+The countdown generator skips existing complete files. Remove the generated `media` directory before rebuilding with a different design. Set `JOBS=1` for limited CPUs. The generator uses 602 closed GOPs for each output format, including two seconds of standby and 600 seconds of countdown.
+
+The suite builds native Linux harnesses, substitutes OBS and platform calls, and exercises the actual C++ queue and packet callback. FFmpeg decodes output samples and compares the 360-frame transition test against a reference. The dock test uses Playwright with a simulated local service. To run it inside the suite, point `CHROMIUM` at a Chromium executable. Optionally run `python3 tests/startup.py /path/to/OBS/bin/64bit` to check the exports of a local OBS 33.0.3 release.
+
+## Release checks
+
+- Extract the Windows ZIP from `dist` on a clean Windows x64 machine. Run the standard installer and verify the two Tools entries. Check a portable installation separately.
+- Stream a safe clock and audio signal to a test destination. Confirm five seconds, increase to 30 seconds, reduce to 10 and end. Compare the receiving player with the OBS preview, allowing for player latency.
+- Import a short clip with and without audio, check the loop, restart OBS and check the selection. Cancel a replacement import. Restore the countdown. Try a missing file and an unsupported preset.
+- Verify each Enhanced quality separately. Check A/V sync, VOD audio, reconnection and memory under load. Treat any unexpected live frames as a reason to stop testing with private material.
+- Publish the Windows ZIP, SHA-256 checksum and release notes together. The manual GitHub Actions workflow builds and tests first. Its publish option is off by default.
+
+## Implementation
+
+`src/plugin.cpp` discovers service outputs, coordinates changes and registers two hotkeys. `bridge.hpp` wraps the OBS 33 packet callback and encoder metadata. `engine.hpp` buffers encoded pictures and AAC access units, waits for decodable cuts and checks packet age. `media.hpp` builds FFmpeg arguments and validates prepared files. `video.hpp` owns the Windows file dialog, cancellable conversion and local cache. `control.hpp` serves the private loopback dock.
+
+The integration depends on the Windows x64 packet layout and reference-count convention in [libobs 33.0.3](https://github.com/obsproject/obs-studio/tree/33.0.3/libobs). Recheck both before changing the version gate. The current build checks the host API at load time. Offline tests cannot establish service compatibility.

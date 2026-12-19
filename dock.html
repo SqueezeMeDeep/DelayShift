@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DelayShift</title>
+<style>
+:root{color-scheme:dark;--bg:#15171b;--panel:#202329;--line:#343840;--ink:#f2f5fa;--muted:#a9afbc;--accent:#79e4cd;--warn:#ffc27a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+main{max-width:455px;margin:auto;padding:clamp(12px,4vw,19px)}
+header,.brand,.tag,.row,.inline,summary,footer{display:flex;align-items:center;gap:8px}
+header,.row,summary,footer{justify-content:space-between}
+.brand{font-size:18px;letter-spacing:-.65px;font-weight:650}
+svg{display:block;width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.brand svg{height:25px;width:25px;color:var(--accent);stroke-width:2.1}
+.tag{font-size:12px;font-weight:500;color:var(--muted);gap:6px}
+.tag::before,.dot{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.good{color:var(--accent)}.warn{color:var(--warn)}
+section{text-align:center;padding:20px 0 16px}
+button,input,select{font:inherit;color:inherit;min-width:0;accent-color:var(--accent)}
+button,summary,select,input[type=range],input[type=checkbox]{cursor:pointer}
+button,select{background:#2b2f37;border:1px solid #363b45;min-height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:600;padding:6px 10px;transition:background .15s,transform .14s}
+button:active:enabled{transform:scale(.97)}
+button:disabled,select:disabled,input:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(hover:hover){button:hover:enabled{filter:brightness(1.12)}summary:hover{color:var(--accent)}}
+label,small,#left,p,footer,#details,#fileInfo{color:var(--muted);font-size:12px}
+.time{display:flex;align-items:center;justify-content:center;gap:15px;margin:5px auto 10px}
+.time button{font-size:20px;font-weight:400;width:33px;height:33px;min-height:0;border-radius:50%;background:var(--panel)}
+#seconds{width:3.3ch;border:0;appearance:textfield;background:transparent;font-size:clamp(42px,15vw,60px);font-weight:600;line-height:1.06;letter-spacing:-.055em;text-align:center;padding:0;border-radius:6px}
+#seconds::-webkit-inner-spin-button,#seconds::-webkit-outer-spin-button{appearance:none;margin:0}
+#seconds:focus{background:var(--panel)}
+#seconds:invalid{color:var(--warn)}
+#range{appearance:none;display:block;width:100%;height:24px;margin:0 0 9px;background:transparent}
+#range::-webkit-slider-runnable-track{height:5px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--fill,10%),#3b4049 var(--fill,10%))}
+#range::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border-radius:50%;background:white;margin-top:-5.5px;box-shadow:0 1px 4px #0009}
+.presets,.buttons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.presets button{font-size:12px;min-height:31px;font-weight:500;background:var(--panel);padding:3px;color:#d8dce5}
+.presets button[aria-pressed=true]{background:#223b39;border-color:#407369;color:var(--accent)}
+.buttons{grid-template-columns:1fr 1fr;margin-top:15px;gap:9px}
+.buttons button{min-height:43px;padding:7px 3px}
+#apply{background:var(--accent);color:#0a2822;border:0}
+#end:not(:disabled){background:#443038;color:#ffb5b8;border-color:#75424d}
+#meter{padding:0 0 15px;text-align:left}
+progress{display:block;appearance:none;width:100%;height:5px;margin-top:7px}
+progress::-webkit-progress-bar{border-radius:4px;background:var(--line)}
+progress::-webkit-progress-value{border-radius:4px;background:var(--accent)}
+#notice{margin:0 0 14px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+details{border-top:1px solid var(--line);padding:0 0 1px}
+summary{list-style:none;padding:13px 0;user-select:none;font-weight:600;font-size:13px}
+summary::-webkit-details-marker{display:none}
+summary small{margin-left:auto;max-width:53%;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+summary svg{width:15px;height:15px;transition:transform .2s}
+details[open] summary svg{transform:rotate(90deg)}
+.content{padding:0 0 14px}
+#clipName{font-weight:600;overflow-wrap:anywhere;font-size:13px}
+#fileInfo{margin:3px 0 12px}
+p{margin:7px 0 0}
+select{display:block;width:100%;margin:5px 0 9px;background:var(--panel);font-size:13px;font-weight:400}
+.inline{font-size:13px;color:var(--ink);gap:7px}
+input[type=checkbox]{width:16px;height:16px;margin:3px 0}
+#choose,#reset,#cancel{font-size:13px;width:100%;margin-top:10px}
+#reset{background:transparent;color:var(--muted);border:0;font-weight:500}
+#tracks .row{align-items:start;padding:8px 0;gap:12px;font-size:12px;border-top:1px solid #ffffff0c;overflow-wrap:anywhere}
+#tracks .row:first-child{border:0;padding-top:0}
+#tracks span:last-child{text-align:right}
+footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:300px){.buttons{grid-template-columns:1fr}.tag{font-size:11px}.brand{font-size:16px}.time{gap:9px}header{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v-4M3 7h4M3.5 7a9 9 0 1 1-.1 9.7"/><path d="M10 9v6m4-6v6"/></svg>DelayShift</div>
+ <div id="tag" class="tag" role="status">Connecting</div>
+</header>
+<section aria-label="Delay controls">
+ <label for="seconds">Delay in seconds</label>
+ <div class="time">
+  <button id="minus" aria-label="Subtract one second">−</button>
+  <input id="seconds" type="number" min="1" max="600" step="1" required value="60">
+  <button id="plus" aria-label="Add one second">+</button>
+ </div>
+ <input id="range" type="range" min="1" max="600" value="60" aria-label="Delay from 1 to 600 seconds">
+ <div class="presets" aria-label="Quick durations">
+  <button data-sec="30">30s</button><button data-sec="60">1 min</button>
+  <button data-sec="120">2 min</button><button data-sec="300">5 min</button>
+ </div>
+ <div class="buttons"><button id="apply" disabled>Start Delay</button><button id="end" disabled>End Delay</button></div>
+</section>
+<div id="meter" hidden>
+ <div class="row"><small id="measured"></small><span id="left"></span></div>
+ <progress id="bar" aria-label="Delay progress" max="1" value="0"></progress>
+</div>
+<div id="notice" role="status" hidden></div>
+<details id="video">
+ <summary>Hold video<small id="kind">Countdown</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary>
+ <div class="content">
+  <div id="clipName"></div><div id="fileInfo"></div>
+  <div id="import">
+   <label for="profile">Stream format</label>
+   <select id="profile">
+    <optgroup label="Enhanced Broadcasting">
+     <option value="101">Enhanced · Up to 1080p60</option>
+     <option value="102">Enhanced · Up to 1440p60 HEVC</option>
+    </optgroup>
+    <optgroup label="Single output · H.264">
+     <option value="1" selected>1080p60</option><option value="8">1080p30</option>
+     <option value="2">720p60</option><option value="9">720p30</option>
+     <option value="10">1440p60</option><option value="11">1440p30</option>
+     <option value="4">852 × 480 · 30 fps</option><option value="5">854 × 480 · 30 fps</option>
+     <option value="6">640 × 360 · 30 fps</option><option value="7">284 × 160 · 30 fps</option>
+    </optgroup>
+    <optgroup label="Single output · HEVC"><option value="3">1440p60 HEVC</option></optgroup>
+    <optgroup label="Vertical · H.264">
+     <option value="12">1080 × 1920 · 60 fps</option><option value="14">1080 × 1920 · 30 fps</option>
+     <option value="13">720 × 1280 · 60 fps</option><option value="15">720 × 1280 · 30 fps</option>
+    </optgroup>
+   </select>
+   <label class="inline"><input type="checkbox" id="audio">Include video audio</label>
+   <button id="choose" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18"/></svg>Choose video…</button>
+   <p>MP4, MOV, MKV, WebM or M4V. FFmpeg prepares the first 10 minutes on this PC. Short clips loop.</p>
+   <button id="reset" hidden>Remove clip and use countdown</button>
+  </div>
+  <button id="cancel" hidden>Cancel import</button>
+  <p id="locked" hidden>Stop streaming and end any active delay to change videos.</p>
+ </div>
+</details>
+<details id="outputs">
+ <summary>Outputs<small id="count">Waiting for OBS</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary>
+ <div class="content"><div id="tracks"></div><p id="memory"></p></div>
+</details>
+<footer><span>DelayShift 0.6.0 · Beta</span><span>OBS 33.0.x</span></footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const presets=[...document.querySelectorAll('[data-sec]')];
+const secret=location.hash.slice(1);
+const validKey=/^[0-9a-f]{32}$/.test(secret)&&location.origin==='http://127.0.0.1:17843';
+const time=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+let state=null,online=false,dirty=false,saveTimer=null,inFlight=false,waiting=false,profileSeen=-1;
+const seconds=()=>$('seconds').valueAsNumber;
+const valid=()=>Number.isInteger(seconds())&&seconds()>=1&&seconds()<=600;
+function value(n,edit=false){
+ $('seconds').value=n;
+ if(valid()){
+  $('range').value=n;
+  $('range').style.setProperty('--fill',100*(n-1)/599+'%');
+ }
+ for(const b of presets)b.setAttribute('aria-pressed',Number(b.dataset.sec)===n);
+ if(edit){
+  dirty=true;clearTimeout(saveTimer);
+  if(valid()&&online)saveTimer=setTimeout(()=>post('/save/'+n),320);
+ }
+ buttons();
+}
+function buttons(){
+ const s=state||{}, feeds=s.outputs||[], ready=online&&!waiting&&!s.preparing;
+ const healthy=feeds.length>0&&!feeds.some(f=>f.warning);
+ $('apply').disabled=!ready||!healthy||!valid()||!!s.finishing||seconds()===s.target;
+ $('apply').textContent=s.target?'Update Delay':'Start Delay';
+ $('end').disabled=!online||!s.target||(s.finishing&&healthy);
+ $('end').textContent=s.finishing&&healthy?'Ending…':s.finishing?'Retry End':'End Delay';
+ $('choose').disabled=!ready||!!feeds.length||!!s.target;
+ $('reset').disabled=$('choose').disabled;
+ $('minus').disabled=seconds()<=1;$('plus').disabled=seconds()>=600;
+}
+function status(label,tone=''){
+ $('tag').textContent=label;$('tag').className='tag '+tone;
+}
+function notice(msg,warn=false){
+ $('notice').textContent=msg||'';$('notice').hidden=!msg;
+ $('notice').className=warn?'warn':'';
+}
+function render(s){
+ if(!Array.isArray(s.outputs))return;
+ state=s;online=true;
+ if(!dirty&&document.activeElement!==$('seconds'))value(s.seconds);
+ if(dirty&&s.seconds===seconds())dirty=false;
+ const tracks=s.outputs,n=tracks.length,bad=tracks.some(f=>f.warning);
+ const left=Math.max(0,...tracks.map(f=>f.left));
+ const min=n?Math.min(...tracks.map(f=>f.ms))/1000:0;
+ const enhanced=tracks.some(f=>f.multi);
+ if(bad)status('Check outputs','warn');
+ else if(s.preparing)status('Preparing');
+ else if(!n)status('Offline');
+ else if(s.finishing)status('Ending','good');
+ else if(s.target)status(left?'Buffering':'Delayed','good');
+ else status('Live','good');
+ $('meter').hidden=!s.target||!n;
+ $('measured').textContent='Delay '+min.toFixed(1)+'s · Target '+s.target+'s';
+ $('left').textContent=left?time(left)+' left':s.finishing?'Returning':'';
+ $('bar').value=s.target?Math.max(0,Math.min(1,1-left/s.target)):0;
+ const msg=s.late?'Output attached late. Its first frames may have gone live.':s.message||
+  (bad?'Check the format and status of each output below.':s.spread>500?'Outputs differ by more than half a second.':
+  !n?'Start streaming in OBS to enable delay.':s.finishing?'Waiting for the queued footage to play through.':'');
+ notice(msg,bad||s.late||s.spread>500||/fail|cannot|unavailable|install |exceed|unchanged|stop all/i.test(msg));
+ $('kind').textContent=s.custom?s.clip:'Countdown';
+ $('clipName').textContent=s.custom?s.clip:'Built-in countdown';
+ const opt=[...$('profile').options].find(o=>+o.value===s.profile);
+ $('fileInfo').textContent=s.custom?
+  time(Math.ceil(s.duration/1000))+' · '+(s.sound?'Audio on':'Muted')+' · '+(opt?.textContent||'')+' · Loops':
+  'Viewers see the remaining time with silent audio.';
+ if(s.profile&&s.profile!==profileSeen){$('profile').value=s.profile;$('audio').checked=!!s.sound;}
+ profileSeen=s.profile;
+ $('import').hidden=!!(n||s.target||s.preparing);
+ $('reset').hidden=!s.custom;$('cancel').hidden=!s.canCancel;
+ $('locked').hidden=!(n||s.target);
+ $('count').textContent=!n?'No stream':(enhanced?'Enhanced · ':'')+tracks.filter(f=>!f.warning).length+' of '+n+' ready';
+ const rows=tracks.map(f=>{
+  const row=document.createElement('div');row.className='row';
+  const label=document.createElement('span'),info=document.createElement('span');
+  label.textContent=(f.name||'Stream')+(f.multi?' · Q'+(f.index+1):'');
+  const sub=document.createElement('small');
+  sub.textContent=f.format?f.format.replace('x','×').replace('-',' · ')+' fps · '+f.codec:'';
+  label.append(document.createElement('br'),sub);
+  info.textContent=f.status+(f.ms?' · '+(f.ms/1000).toFixed(1)+'s':'');
+  info.className=f.warning?'warn':'good';row.append(label,info);return row;
+ });
+ $('tracks').replaceChildren(...rows);
+ $('memory').textContent=n?tracks.reduce((v,f)=>v+f.mb,0)+' MiB queued across all tracks':'Start a supported RTMP stream to see its status.';
+ if(bad)$('outputs').open=true;
+ buttons();
+}
+function disconnected(){
+ online=false;buttons();status('Disconnected','warn');
+ notice('Open OBS and use Tools → DelayShift - Copy dock URL to reconnect.',true);
+}
+async function api(path,method){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3000);
+ try{
+  const r=await fetch(path,{method,headers:{'X-DelayShift':secret},cache:'no-store',signal:controller.signal});
+  if(!r.ok)throw Error('Offline');
+  return await r.json();
+ }finally{clearTimeout(timer)}
+}
+async function poll(){
+ if(inFlight||!validKey)return;
+ inFlight=true;
+ try{render(await api('/state','GET'))}catch{disconnected()}finally{inFlight=false}
+}
+async function post(path){
+ if(!online||!validKey)return;
+ const active=!path.startsWith('/save/');
+ if(active){waiting=true;buttons()}
+ try{
+  const r=await api(path,'POST');
+  if(!r.accepted)notice('Busy. Try again in a moment.',true);
+ }catch{disconnected()}
+ finally{if(active)setTimeout(()=>{waiting=false;buttons();poll()},300)}
+}
+$('seconds').oninput=()=>{if(valid())value(seconds(),true);else{clearTimeout(saveTimer);dirty=true;buttons()}};
+$('seconds').onblur=()=>{if(!valid())value(state?.seconds||60)};
+$('range').oninput=()=>value(+$('range').value,true);
+$('minus').onclick=()=>value(valid()?Math.max(1,seconds()-1):1,true);
+$('plus').onclick=()=>value(valid()?Math.min(600,seconds()+1):1,true);
+for(const b of presets)b.onclick=()=>value(+b.dataset.sec,true);
+$('apply').onclick=()=>{if(valid()){clearTimeout(saveTimer);post('/delay/'+seconds())}};
+$('end').onclick=()=>post('/end');
+$('choose').onclick=()=>post('/choose/'+($('audio').checked?'audio/':'mute/')+$('profile').value);
+$('cancel').onclick=()=>post('/cancel');
+$('reset').onclick=()=>{if(confirm('Remove the prepared clip and use the built-in countdown? Your original file will stay on this PC.'))post('/reset')};
+value(60);
+if(validKey){poll();setInterval(poll,400)}else disconnected();
+</script>
+</body>
+</html>

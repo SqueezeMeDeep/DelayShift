@@ -1,0 +1,26 @@
+DelayShift 0.6.0 beta  |  OBS Studio 33.0.x  |  Windows x64
+
+1. Close OBS. Extract the entire Windows ZIP.
+2. Right-click Install-OBS33.cmd and choose Run as administrator.
+   For portable OBS, run Portable-Only.cmd instead.
+3. Open OBS normally. Turn off OBS's own stream delay under Settings >
+   Advanced. Use SDR with supported H.264 or HEVC and stereo 48 kHz AAC.
+4. Choose Tools > DelayShift - Copy dock URL. Paste the private URL in
+   Docks > Custom Browser Docks, name it DelayShift, then choose Apply.
+   Replace the URL if upgrading. Do not open dock.html directly.
+5. Start a test stream. Wait for every output to be ready. Enter 5 and
+   press Start Delay. Watch the receiving player. OBS preview stays live.
+   End Delay plays through the click if already delayed, then skips ahead.
+   Wait for Live before stopping OBS.
+
+The silent countdown works immediately. To use your own clip, install
+FFmpeg, restart OBS, stop streaming, and expand Hold video. Select the
+output preset, optionally include the video's audio, and choose a file.
+Wait until the dock says the video is ready. Short clips loop.
+
+Read README.md for installation, FFmpeg, limitations and troubleshooting.
+The plugin is unsigned. Test with a safe scene. Initial frames and
+reconnecting outputs can reach viewers before delay starts.
+
+Project and support
+https://github.com/SqueezeMeDeep/DelayShift

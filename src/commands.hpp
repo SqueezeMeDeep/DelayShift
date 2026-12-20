@@ -6,13 +6,19 @@
 #include <string_view>
 namespace ds {
 inline int actionFor(std::string_view path) {
+    if (path == "/emergency/confirm")
+        return -2;
+    if (path == "/preview")
+        return -8;
+    if (path.substr(0, 9) == "/prepare/")
+        return parseImport(path.substr(9), int(std::size(formats)));
     if (path == "/end")
         return -1;
     if (path == "/reset")
         return -4;
     if (path == "/cancel")
         return -7;
-    for (std::string_view prefix : {"/save/", "/delay/", "/choose/mute/", "/choose/audio/"}) {
+    for (std::string_view prefix : {"/test/", "/save/", "/delay/", "/choose/mute/", "/choose/audio/"}) {
         if (path.substr(0, prefix.size()) != prefix)
             continue;
         auto n = path.substr(prefix.size());
@@ -24,6 +30,8 @@ inline int actionFor(std::string_view path) {
             value = value * 10 + d - '0';
         if (value > 600)
             return 0;
+        if (prefix == "/test/")
+            return -2000 - value;
         if (prefix == "/delay/")
             return value;
         if (prefix == "/save/")

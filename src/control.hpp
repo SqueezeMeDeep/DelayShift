@@ -70,8 +70,8 @@ static void serve(SOCKET s) {
         } else if (method == "POST") {
             int action = actionFor(path);
             int idle = 0;
-            if (action == -1) {
-                request = -1;
+            if (action == -1 || action == -2) {
+                request = action;
                 body = "{\"accepted\":true}";
             } else if (action > 1000) {
                 saveSeconds = action;
@@ -85,7 +85,8 @@ static void serve(SOCKET s) {
         return;
     auto out = "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nX-Frame-Options: DENY\r\nReferrer-Policy: "
                "no-referrer\r\nContent-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
-               "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'\r\nContent-Type: " +
+               "style-src 'unsafe-inline'; connect-src 'self' https://api.github.com; frame-ancestors "
+               "'none'\r\nContent-Type: " +
                type + "\r\nContent-Length: " + std::to_string(body.size()) + "\r\nConnection: close\r\n\r\n" +
                body;
     for (size_t i = 0; i < out.size();) {

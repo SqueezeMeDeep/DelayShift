@@ -30,7 +30,7 @@ struct Output {
     std::mutex lock;
     std::unique_ptr<Engine> engine;
     int64_t packets = 0;
-    bool attached = false, late = false;
+    bool attached = false, late = false, reconnectSeen = false, fallback = false;
     Packet emergency[2]{};
     std::string name;
     int64_t lastVideo = 0, lastAudio = 0, windowStart = 0;

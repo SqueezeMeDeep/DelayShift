@@ -36,8 +36,45 @@ static void scan() {
     }
     for (auto p : list) {
         auto it = outputs.find(p);
+        // OBS can recreate the encoders while keeping the same output object.
+        // Drop only that callback and re-inspect metadata before re-arming it.
+        if (it != outputs.end() && it->second->attached && !obs_output_reconnecting(p)) {
+            bool replace = false;
+            {
+                for (auto *lane : it->second->renditions()) {
+                    auto *encoder = obs_output_get_video_encoder2(p, lane->index);
+                    if (encoder && lane->videoEncoder != encoder)
+                        replace = true;
+                }
+            }
+            if (replace) {
+                outputs.erase(it);
+                it = outputs.end();
+                if (wanted)
+                    message = "Rebuilding delay after an encoder change.";
+            }
+        }
         if (it != outputs.end() && (it->second->problem.empty() || it->second->problem == "Group blocked" ||
                                     it->second->problem.rfind("Missing ", 0) == 0)) {
+            auto &old = *it->second;
+            bool disconnected = obs_output_reconnecting(p);
+            if (old.attached && (disconnected || old.reconnectSeen)) {
+                if (disconnected != old.reconnectSeen) {
+                    old.reconnectSeen = disconnected;
+                    for (auto *lane : old.renditions()) {
+                        std::lock_guard<std::mutex> guard(lane->lock);
+                        lane->after = -1;
+                        lane->lastDts = -1;
+                        if (lane->engine)
+                            lane->engine->interrupt();
+                        lane->lastAudio = lane->lastVideo = 0;
+                    }
+                    if (wanted)
+                        message = disconnected
+                                      ? "Connection lost. Keep your scene safe."
+                                      : "Connection restored. Check each destination before resuming play.";
+                }
+            }
             obs_output_release(p);
             continue;
         }
@@ -61,11 +98,7 @@ static void scan() {
                     if (!t->problem.empty())
                         continue;
                     const auto key = t->mediaKey();
-                    if (custom() && !selected.reels.count(key)) {
-                        t->problem =
-                            "Missing " + t->format + (t->hevc ? " HEVC" : " AVC") + " in clip preset";
-                        continue;
-                    }
+                    t->fallback = custom() && !selected.reels.count(key);
                     auto clip = getClip(key);
                     if (!clip) {
                         t->problem = "Missing " + t->format + (t->hevc ? " HEVC" : " AVC");
@@ -73,10 +106,19 @@ static void scan() {
                     }
                     t->engine = std::make_unique<Engine>(clip, 1024ull << 20);
                     t->protect(clip->front());
-                    if (custom())
-                        t->engine->useReel(selected.reels.at(key));
-                    else
-                        t->engine->useClock(defaults.at(key).countdown);
+                    t->engine->useClock(defaults.at(key).countdown);
+                    if (custom() && !t->fallback)
+                        t->engine->useReel(selected.reels.at(key), selected.overlay);
+                    if (t->fallback)
+                        message = "Clip format unavailable. Using the countdown on unmatched outputs.";
+                }
+                // Audio and all qualities on the same RTMP output must agree.
+                if (std::any_of(group.begin(), group.end(), [](auto *t) { return t->fallback; })) {
+                    for (auto *t : group)
+                        if (t->engine) {
+                            t->fallback = true;
+                            t->engine->useReel(nullptr);
+                        }
                 }
                 // Refuse the complete output when any rendition is missing.
                 for (auto *t : group)
@@ -113,9 +155,20 @@ static void scan() {
     if (outputs.empty() && wanted && !finishing)
         message = "Outputs stopped. Delay still armed. Press End Delay before restarting.";
 }
+#include "operations.hpp"
 static void apply(int cmd) {
     if (!cmd)
         return;
+    if (cmd <= -2001 && cmd >= -2600) {
+        if (outputs.empty() && !wanted && !preparing())
+            startDemo(-cmd - 2000);
+        return;
+    }
+    if (demo && (cmd == -1 || cmd == -2)) {
+        demo.reset();
+        message = "Offline test stopped.";
+        return;
+    }
     if (cmd == -6)
         cmd = saved;
     if (cmd > 1000 && cmd <= 1600) {
@@ -128,12 +181,26 @@ static void apply(int cmd) {
             cancelled = true;
         return;
     }
+    if (cmd == -2 && wanted) {
+        for (auto [p, o] : tracks()) {
+            std::lock_guard<std::mutex> guard(o->lock);
+            if (o->engine)
+                o->engine->finish(false, true);
+        }
+        finishing = true;
+        message = "Emergency return requested. Queued footage skipped.";
+        return;
+    }
     if (cmd <= -3) {
         if (!outputs.empty() || wanted || preparing()) {
             message = "Stop all streams before changing video.";
             return;
         }
-        if (cmd == -4)
+        if (cmd == -8)
+            previewVideo();
+        else if (cmd <= -10000)
+            prepareVideo(unpackImport(-cmd));
+        else if (cmd == -4)
             resetMedia();
         else if (cmd <= -101)
             choose(cmd <= -300 ? -cmd - 300 : -cmd - 100, cmd <= -300);
@@ -156,22 +223,15 @@ static void apply(int cmd) {
     } else if (cmd != -1 || !wanted)
         return;
 
-    if (cmd == -1 && finishing) {
-        bool failed = false;
-        for (auto [p, o] : tracks()) {
-            std::lock_guard<std::mutex> l(o->lock);
-            if (o->engine && (o->unexpected || !o->fresh() || o->engine->mode == Mode::Fault))
-                failed = true;
-        }
-        if (!failed)
-            return;
-    }
+    // A repeated normal End never discards a healthy queue. Only the
+    // separately confirmed emergency command is allowed to force a skip.
+    if (cmd == -1 && finishing)
+        return;
     {
         // Lock in map order. No OBS, filesystem or network calls under these locks.
         std::vector<std::unique_lock<std::mutex>> locks;
         for (auto [p, o] : tracks())
             locks.emplace_back(o->lock);
-        bool cancel = finishing;
         size_t active = 0;
         for (auto [p, o] : tracks()) {
             auto e = o->engine.get();
@@ -188,8 +248,6 @@ static void apply(int cmd) {
             }
             if (e && e->mode != Mode::Live) {
                 ++active;
-                if (!e->canDrain())
-                    cancel = true;
             }
         }
         if (cmd > 0 && !wanted) {
@@ -212,7 +270,7 @@ static void apply(int cmd) {
             if (cmd > 0)
                 o->engine->set(cmd);
             else
-                o->engine->finish(active > 1, cancel);
+                o->engine->finish(active > 1, !o->engine->canDrain());
         }
     }
     message.clear();
@@ -247,6 +305,7 @@ static void coordinate() {
 }
 static void publish() {
     coordinate();
+    advanceDemo();
     std::ostringstream out;
     out << "{\"outputs\":[";
     bool first = true, allLive = true, late = false;
@@ -276,7 +335,9 @@ static void publish() {
         late |= o->late;
         out << "{\"name\":\"" << o->name << "\",\"codec\":\"" << (o->hevc ? "HEVC" : "H.264")
             << "\",\"index\":" << o->index << ",\"multi\":" << o->multitrack << ",\"format\":\"" << o->format
-            << "\",\"status\":\"" << status << "\",\"warning\":" << warn
+            << "\",\"status\":\"" << status << "\",\"warning\":" << warn << ",\"fallback\":"
+            << (o->fallback || (e && e->hasReel() && selected.overlay &&
+                                (wanted ? !e->usingOverlay() : saved != selected.overlay)))
             << ",\"drain\":" << (e && e->canDrain()) << ",\"clock\":" << (e && e->hasClock())
             << ",\"ms\":" << (e ? e->delay() / 1000 : 0)
             << ",\"left\":" << (e ? (e->remaining() + 999999) / second : 0)
@@ -293,6 +354,7 @@ static void publish() {
         << ",\"late\":" << (wanted && late) << ",\"spread\":" << (std::max<Tick>(0, oldest - youngest) / 1000)
         << ",\"message\":\"" << jsonText(message) << "\"";
     mediaStatus(out);
+    extraStatus(out);
     out << "}";
     std::lock_guard<std::mutex> lock(accessLock);
     state = out.str();
@@ -371,7 +433,7 @@ API const char *obs_module_name() {
     return "DelayShift";
 }
 API const char *obs_module_description() {
-    return "DelayShift 0.6.1 for OBS 33. Add or end stream delay while live.";
+    return "DelayShift 0.7.0 for OBS 33. Add or end stream delay while live.";
 }
 API const char *obs_module_author() {
     return "DelayShift";
@@ -380,7 +442,7 @@ using LogFunction = void (*)(int, const char *, ...);
 static LogFunction obsLog = nullptr;
 static bool failed(const char *step, const char *detail = "") {
     if (obsLog)
-        obsLog(100, "[DelayShift] 0.6.1 could not start. %s %s", step, detail);
+        obsLog(100, "[DelayShift] 0.7.0 could not start. %s %s", step, detail);
     return false;
 }
 API bool obs_module_load() {
@@ -402,7 +464,7 @@ API bool obs_module_load() {
     FRONT_SYMBOLS(UI)
     const auto version = obs_get_version();
     if (obsLog)
-        obsLog(300, "[DelayShift] 0.6.1 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
+        obsLog(300, "[DelayShift] 0.7.0 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
                version & 65535);
     if ((version >> 16) != (33u << 8))
         return failed("This build targets OBS Studio 33.0.x.");

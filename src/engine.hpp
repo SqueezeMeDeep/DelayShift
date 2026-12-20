@@ -83,6 +83,8 @@ class Engine {
     int64_t nextVideo = 0;
 
     bool grouped = false;
+    bool overlayOK = false;
+    int overlaySeconds = 0;
     int clockLeft = 0, subframe = 0;
     size_t pos = 0, cap;
     Tick last = -1, mark = -1, source = -1, actual = 0;
@@ -123,7 +125,7 @@ class Engine {
     Result hold() {
         sendingHold = true;
         resuming = true;
-        if (reel && mode == Mode::Filling && target > 0) {
+        if (reel && (!overlaySeconds || overlayOK) && mode == Mode::Filling && target > 0) {
             if (reelStart < 0) {
                 reelStart = last;
                 nextVideo = 0;
@@ -178,10 +180,11 @@ class Engine {
             throw std::logic_error("Only attach a clock before the hold");
         clockTrack = std::move(clock);
     }
-    void useReel(std::shared_ptr<const Reel> r) {
+    void useReel(std::shared_ptr<const Reel> r, int timed = 0) {
         if (mode != Mode::Live)
             throw std::logic_error("Cannot replace an active reel");
         reel = std::move(r);
+        overlaySeconds = timed;
     }
     bool hasClock() const { return bool(clockTrack); }
     bool hasReel() const { return bool(reel); }
@@ -197,11 +200,34 @@ class Engine {
             return std::max<Tick>(0, mark - source);
         return std::max<Tick>(0, target * second - actual);
     }
+    // A discontinuous stream cannot reuse old decoder timestamps. Never
+    // switch straight to live unless End was already requested.
+    void interrupt() {
+        if (mode == Mode::Live || mode == Mode::Fault || mode == Mode::Ready)
+            return;
+        bool ending = mode == Mode::Finishing || mode == Mode::Returning;
+        bool wait = grouped;
+        clear();
+        last = -1;
+        if (ending) {
+            target = 0;
+            mode = wait ? Mode::Ready : Mode::Returning;
+        } else {
+            mode = Mode::Armed;
+            sendingHold = true;
+            overlayOK = target == overlaySeconds;
+        }
+    }
+    bool usingOverlay() const { return overlaySeconds && overlayOK; }
     void set(int seconds) {
         if (seconds < 1 || seconds > 600)
             throw std::out_of_range("Use 1 to 600 seconds");
         if (mode == Mode::Fault || mark >= 0 || mode == Mode::Ready || mode == Mode::Returning)
             return;
+        if (mode == Mode::Live || mode == Mode::Armed)
+            overlayOK = seconds == overlaySeconds;
+        else if (target != seconds)
+            overlayOK = false;
         target = seconds;
         if (mode == Mode::Live)
             mode = Mode::Armed;
@@ -250,11 +276,7 @@ class Engine {
         Tick now = in.at;
         if (last >= 0 && (now < last || now - last > 2 * second) && mode != Mode::Live &&
             mode != Mode::Armed && mode != Mode::Ready) {
-            clear();
-            if (target > 0)
-                mode = Mode::Fault;
-            else
-                mode = Mode::Returning;
+            interrupt();
         }
         last = now;
         if (mode == Mode::Live)
@@ -304,6 +326,8 @@ class Engine {
         if (actual < applied * second) {
             // A packet gap can shorten the queue while already playing. Never release
             // a young frame. After a splice the next source frame must be an IDR.
+            if (mode == Mode::Playing)
+                overlayOK = false;
             while (!video.empty() && !video.front().key)
                 pop(video);
             actual = video.empty() ? 0 : now - video.front().at;

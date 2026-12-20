@@ -19,7 +19,7 @@ struct Packet {
 static_assert(sizeof(Packet) == 88 && offsetof(Packet, us) == 48 && offsetof(Packet, track) == 72);
 struct VideoInfo {
     const char *graphics;
-    uint32_t num, den, width, height;
+    uint32_t num, den, width, height, outputWidth, outputHeight;
     char rest[128];
 };
 using Proc = void (*)(void *, Packet *, void *, void *);

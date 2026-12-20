@@ -78,6 +78,7 @@ static void resetMedia() {
             continue;
         for (auto f : formats)
             fs::remove(path / f.filename(), ec);
+        fs::remove(path / "preview.mp4", ec);
         fs::remove(path / "clip.txt", ec);
         fs::remove(path / "audio.aac", ec);
         fs::remove(path, ec);
@@ -94,24 +95,31 @@ static void loadSelection() {
 }
 // Arguments are internal constants. Pass paths as quoted arguments directly
 // to the selected executable, with no shell or embedded user filters.
-static bool convert(const fs::path &exe, const fs::path &input, const fs::path &dest, const Args &args) {
+static bool convert(const fs::path &exe, const fs::path &input, const fs::path &dest, const Args &args,
+                    bool loop = false) {
     if (cancelled)
         return false;
-    std::wstring cmd = L"\"" + exe.wstring() + L"\" -nostdin -v error -y -protocol_whitelist file -i \"" +
-                       input.wstring() + L"\"";
+    std::wstring cmd = L"\"" + exe.wstring() + L"\" -nostdin -v error -y -protocol_whitelist file ";
+    if (loop)
+        cmd += L"-stream_loop -1 ";
+    if (!input.empty())
+        cmd += L"-i \"" + input.wstring() + L"\"";
     for (const auto &arg : args)
         cmd += L" \"" + std::wstring(arg.begin(), arg.end()) + L"\"";
-    cmd += L" \"" + dest.wstring() + L"\"";
+    if (!input.empty())
+        cmd += L" \"" + dest.wstring() + L"\"";
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION child{};
     if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE,
-                        CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, local.c_str(), &si, &child))
+                        CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, dest.parent_path().c_str(),
+                        &si, &child))
         throw std::runtime_error("Cannot start FFmpeg. Check your installation.");
     CloseHandle(child.hThread);
+    auto begun = GetTickCount64();
     DWORD status;
     while ((status = WaitForSingleObject(child.hProcess, 100)) == WAIT_TIMEOUT) {
-        if (cancelled) {
+        if (cancelled || GetTickCount64() - begun > 60ull * 60 * 1000) {
             TerminateProcess(child.hProcess, 1);
             WaitForSingleObject(child.hProcess, 3000);
             break;
@@ -123,7 +131,36 @@ static bool convert(const fs::path &exe, const fs::path &input, const fs::path &
     return status == WAIT_OBJECT_0 && !cancelled && code == 0 && fs::is_regular_file(dest) &&
            fs::file_size(dest) > 0;
 }
-static void choose(int preset, bool audio) {
+static void previewVideo() {
+    auto file = slotPath(slot) / "preview.mp4";
+    if (!slot || !custom() || !fs::is_regular_file(file)) {
+        message = "Preview unavailable. Import the video again to create a preview.";
+        return;
+    }
+    auto r = ShellExecuteW(nullptr, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    message = reinterpret_cast<intptr_t>(r) > 32 ? "Preview opened. Close the player before streaming."
+                                                 : "No MP4 player available.";
+}
+static void prepareVideo(Import edit) {
+    int preset = edit.preset;
+    bool audio = edit.volume > 0;
+    std::string font;
+    if (edit.corner) {
+        wchar_t root[MAX_PATH]{};
+        if (!GetWindowsDirectoryW(root, MAX_PATH))
+            throw std::runtime_error("Cannot find Windows fonts");
+        auto face = fs::path(root) / "Fonts" / "arialbd.ttf";
+        if (!fs::is_regular_file(face)) {
+            message = "Timer needs Arial Bold. Try again with the timer off.";
+            return;
+        }
+        font = face.generic_string();
+        if (font.size() < 3 || font[1] != ':' ||
+            font.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :/._-") !=
+                std::string::npos)
+            throw std::runtime_error("Unsupported font path");
+        font.insert(1, 1, char(92));
+    }
     auto exe = findFFmpeg();
     if (exe.empty()) {
         message = "Install FFmpeg and restart OBS to choose a clip. See the setup guide.";
@@ -155,26 +192,37 @@ static void choose(int preset, bool audio) {
     cancelled = false;
     loading = false;
     stageIndex = 1;
-    stages = int(formatsToBuild.size()) + int(audio);
+    stages = int(formatsToBuild.size()) + int(audio) + 1;
     worker = std::async(std::launch::async, [=]() {
         if (!audio)
             fs::remove(dir / "audio.aac");
         for (auto f : formatsToBuild) {
-            if (!convert(exe, path, dir / f.filename(), conversion(f)))
+            if (!convert(exe, path, dir / f.filename(), conversion(f, edit, font), edit.duration > 0))
                 throw std::runtime_error("Video conversion failed");
             ++stageIndex;
         }
         if (audio) {
-            if (!convert(exe, path, dir / "audio.aac", soundtrack()))
+            if (!convert(exe, path, dir / "audio.aac", soundtrack(edit.volume, edit.duration),
+                         edit.duration > 0))
                 throw std::invalid_argument("Audio unavailable");
             ++stageIndex;
         }
         if (cancelled)
             throw std::runtime_error("Cancelled");
-        saveInfo(dir, preset, audio, path.filename().u8string());
+        auto preview = dir / "preview.mp4";
+        fs::remove(preview);
+        if (!convert(exe, {}, preview, previewOptions(formatsToBuild.front(), audio)))
+            fs::remove(preview);
+        ++stageIndex;
+        if (cancelled)
+            throw std::runtime_error("Cancelled");
+        saveInfo(dir, preset, audio, path.filename().u8string(), edit.duration, edit.volume);
         return loadSet(dir);
     });
     message = "Preparing your video...";
+}
+static void choose(int preset, bool audio) {
+    prepareVideo({preset, audio ? 100 : 0});
 }
 static void checkPrep(bool streaming) {
     if (!preparing())
@@ -225,6 +273,7 @@ static void stopPrep() {
 static void mediaStatus(std::ostringstream &out) {
     out << ",\"custom\":" << custom() << ",\"clip\":\"" << jsonText(selected.name)
         << "\",\"sound\":" << selected.sound << ",\"duration\":" << selected.milliseconds
+        << ",\"overlay\":" << selected.overlay << ",\"volume\":" << selected.volume
         << ",\"profile\":" << selected.preset << ",\"preparing\":" << preparing()
         << ",\"canCancel\":" << (preparing() && !loading && !cancelled);
 }

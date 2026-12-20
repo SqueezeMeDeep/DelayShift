@@ -1,34 +1,25 @@
-DelayShift 0.6.1 beta  |  OBS Studio 33.0.x  |  Windows x64
+DelayShift 0.7.0 beta  |  OBS Studio 33.0.x  |  Windows x64
 
-Enhanced Broadcasting is not required. One standard OBS stream is enough.
-New H.264 formats include 1664x936 and 1536x864 at 30 or 60 fps.
+Enhanced Broadcasting is not required. For a standard NVIDIA stream use
+NVIDIA NVENC H.264. 1080p, 936p and 864p work at 30 or 60 fps.
 
-1. Close OBS. Extract the entire Windows ZIP.
+1. Close OBS. Extract this entire Windows ZIP.
 2. Right-click Install-OBS33.cmd and choose Run as administrator.
    For portable OBS, run Portable-Only.cmd instead.
-3. Open OBS normally. Turn off OBS's own stream delay under Settings >
-   Advanced. Use SDR with supported H.264 or HEVC and stereo 48 kHz AAC.
-4. Choose Tools > DelayShift - Copy dock URL. Paste the private URL in
-   Docks > Custom Browser Docks, name it DelayShift, then choose Apply.
-   From 0.6.0, refresh the existing dock. Do not open dock.html directly.
-5. Start a test stream. Wait for every output to be ready. Enter 5 and
-   press Start Delay. Watch the receiving player. OBS preview stays live.
-   End Delay plays through the click if already delayed, then skips ahead.
-   Wait for Live before stopping OBS.
+   The separate Setup EXE on GitHub offers optional FFmpeg installation.
+3. Disable OBS's built-in stream delay. Use SDR and stereo 48 kHz AAC.
+4. Tools > DelayShift - Copy dock URL. Paste the private URL under
+   Docks > Custom Browser Docks. Refresh an existing dock after upgrading.
+5. Try 5 seconds and Run offline test. Then use a safe test destination
+   and watch the receiving player. Initial or reconnecting frames can be live.
 
-For 936p or 864p, match Settings > Video > Output (Scaled) Resolution
-to 1664x936 or 1536x864. The countdown detects the outgoing format.
-For your own video, select the matching single H.264 output preset.
-Reimport the clip if you change the resolution or frame rate.
+Hold video lets you choose an optional countdown overlay and clip volume
+before importing. Install FFmpeg for clips and restart OBS. Preview opens
+up to 30 seconds in your player. Close it before you stream.
+Preferences saves four presets and offers opt-in update notifications.
 
-The silent countdown works immediately. To use your own clip, install
-FFmpeg, restart OBS, stop streaming, and expand Hold video. Select the
-output preset, optionally include the video's audio, and choose a file.
-Wait until the dock says the video is ready. Short clips loop.
+End Delay plays through queued gameplay on healthy delayed feeds. Wait for
+Live before stopping OBS. Emergency return discards all remaining footage.
 
-Read README.md for installation, FFmpeg, limitations and troubleshooting.
-The plugin is unsigned. Test with a safe scene. Initial frames and
-reconnecting outputs can reach viewers before delay starts.
-
-Project and support
+Unsigned beta. See README.md for setup, limitations and removal.
 https://github.com/SqueezeMeDeep/DelayShift

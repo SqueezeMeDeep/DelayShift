@@ -1,6 +1,6 @@
 # Building DelayShift
 
-Use Linux with Python 3.10 or later, Zig 0.14.1, g++, GNU binutils, DejaVu Sans Bold and FFmpeg with drawtext, libx264, libx265 and AAC. The DLL targets 64-bit Windows. No OBS import libraries are required. The source ZIP contains the build inputs. Generated countdowns and Windows binaries are excluded from Git.
+Use Linux with Python 3.10 or later, Zig 0.14.1, g++, GNU binutils, DejaVu Sans Bold and FFmpeg with drawtext, libx264, libx265 and AAC. The DLL targets 64-bit Windows. No OBS import libraries are required. Set ZIG for both the DLL build and packaging step. The source ZIP contains the build inputs. Generated countdowns and Windows binaries are excluded from Git.
 
 ```bash
 python3 -m venv .venv
@@ -14,6 +14,8 @@ bash tests/suite.sh
 python3 tests/dock.py
 python3 tools/package.py
 ```
+
+Packaging compiles the Windows GUI installer from `tools/setup.cpp`, its application manifest and a generated list of fixed output names, lengths and SHA-256 digests. It appends the same DLL, dock and 19 clocks as the ZIP and verifies every embedded member. The installer offers the separate WinGet package for FFmpeg.
 
 The countdown generator skips existing complete files. Remove the generated `media` directory before rebuilding with a different design. Set `JOBS=1` for limited CPUs. The generator uses 602 closed GOPs for each output format, including two seconds of standby and 600 seconds of countdown.
 
@@ -30,5 +32,7 @@ The suite builds native Linux harnesses, substitutes OBS and platform calls, and
 ## Implementation
 
 `src/plugin.cpp` discovers service outputs, coordinates changes and registers two hotkeys. `bridge.hpp` wraps the OBS 33 packet callback and encoder metadata. `engine.hpp` buffers encoded pictures and AAC access units, waits for decodable cuts and checks packet age. `media.hpp` builds FFmpeg arguments and validates prepared files. `video.hpp` owns the Windows file dialog, cancellable conversion and local cache. `control.hpp` serves the private loopback dock.
+
+The regression cases in `tests/group.py` compare a 120-second queued feed against its source clock with a healthy, reconnecting and newly joined peer. `tests/edits.py` exercises FFmpeg looping, the timer, gain and the local preview. `tests/installer.cpp` tests filesystem staging and rollback in a disposable directory. Run it only in a fresh temporary folder, as the suite does. Windows UAC, the actual installer, WinGet, OBS and service delivery need a separate Windows test.
 
 The integration depends on the Windows x64 packet layout and reference-count convention in [libobs 33.0.3](https://github.com/obsproject/obs-studio/tree/33.0.3/libobs). Recheck both before changing the version gate. The current build checks the host API at load time. Offline tests cannot establish service compatibility.

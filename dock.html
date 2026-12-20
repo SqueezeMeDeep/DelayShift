@@ -69,6 +69,26 @@ input[type=checkbox]{width:16px;height:16px;margin:3px 0}
 footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
 @media(max-width:300px){.buttons{grid-template-columns:1fr}.tag{font-size:11px}.brand{font-size:16px}.time{gap:9px}header{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.compact{font-size:12px;min-height:32px;width:100%;margin-top:8px}
+#test{background:transparent;color:var(--accent);border-color:#32514c}
+#emergency,#discard{color:#ffc2c0;background:#392326;border-color:#714145}
+#offline,#fallback,#warning,.update{padding:10px;background:var(--panel);border-radius:10px;margin:0 0 12px;font-size:12px;overflow-wrap:anywhere}
+#offline strong{color:var(--accent)}
+#offline .row{font-size:13px;margin:7px 0 0}
+#fallback,#warning{color:var(--warn)}
+a{color:var(--accent)}
+#volume{width:100%}
+#prefs .presets{margin-top:7px}
+#prefs input[type=number]{width:100%;border:1px solid var(--line);border-radius:7px;padding:6px 2px;background:var(--panel);text-align:center}
+#prefs .inline,#audioRow{margin-top:14px}
+#notice:empty{display:none}
+dialog{background:var(--panel);color:var(--ink);width:min(310px,95%);border-radius:14px;border:1px solid var(--line);padding:16px}
+dialog::backdrop{background:#000b}
+dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
+#demoNote{margin-top:6px}
+#volumeLabel,#colors,#timerHelp{margin-top:8px}
+#updateLine{font-size:12px}
 </style>
 </head>
 <body>
@@ -87,10 +107,21 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
  <input id="range" type="range" min="1" max="600" value="60" aria-label="Delay from 1 to 600 seconds">
  <div class="presets" aria-label="Quick durations">
   <button data-sec="30">30s</button><button data-sec="60">1 min</button>
-  <button data-sec="120">2 min</button><button data-sec="300">5 min</button>
+  <button data-sec="120">2 min</button><button data-sec="180">3 min</button>
  </div>
  <div class="buttons"><button id="apply" disabled>Start Delay</button><button id="end" disabled>End Delay</button></div>
+ <button id="test" class="compact" hidden>Run offline test</button>
+ <p id="demoNote" hidden>Test a sample clock locally with OBS streaming off.</p>
+ <button id="emergency" class="compact" hidden>Emergency return to live…</button>
 </section>
+<div id="offline" hidden aria-live="polite"></div>
+<div id="fallback" hidden>Using the built-in countdown. The clip format or timer does not match.</div>
+<div id="warning" hidden></div>
+<dialog id="confirmBox" aria-labelledby="confirmTitle">
+ <strong id="confirmTitle"></strong><p id="confirmText"></p>
+ <button class="compact" id="keep" autofocus>Cancel</button>
+ <button class="compact" id="discard"></button>
+</dialog>
 <div id="meter" hidden>
  <div class="row"><small id="measured"></small><span id="left"></span></div>
  <progress id="bar" aria-label="Delay progress" max="1" value="0"></progress>
@@ -101,10 +132,13 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
  <div class="content">
   <div id="clipName"></div><div id="fileInfo"></div>
   <div id="import">
+   <button id="preview" class="compact" hidden>Preview clip in player · up to 30s</button>
+   <p style="margin:12px 0 5px">Settings below apply to your next import.</p>
    <label for="profile">Stream format</label>
    <select id="profile">
+    <option id="auto" value="0" selected>Auto · checking OBS</option>
     <optgroup label="Single output · H.264">
-     <option value="1" selected>1080p60</option><option value="8">1080p30</option>
+     <option value="1">1080p60</option><option value="8">1080p30</option>
      <option value="16">936p60 · 1664 × 936</option><option value="17">936p30 · 1664 × 936</option>
      <option value="18">864p60 · 1536 × 864</option><option value="19">864p30 · 1536 × 864</option>
      <option value="2">720p60</option><option value="9">720p30</option>
@@ -122,8 +156,15 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
      <option value="102">Enhanced · Up to 1440p60 HEVC</option>
     </optgroup>
    </select>
-   <p style="margin:0 0 10px">Match your OBS output resolution and frame rate. Enhanced Broadcasting is optional.</p>
-   <label class="inline"><input type="checkbox" id="audio">Include video audio</label>
+   <p style="margin:0 0 10px">Auto uses OBS video settings or the last detected stream. Choose manually for encoder rescaling or Enhanced Broadcasting.</p>
+   <label for="corner">Countdown on video</label>
+   <select id="corner"><option value="0">Off</option><option value="1">Top left</option><option value="2">Top right</option><option value="3">Bottom left</option><option value="4">Bottom right</option></select>
+   <div id="colors" hidden><label for="color">Timer color</label>
+   <select id="color"><option value="0">White</option><option value="1">Mint</option><option value="2">Gold</option><option value="3">Rose</option></select>
+   <p id="timerHelp"></p></div>
+   <label class="inline" id="audioRow"><input type="checkbox" id="audio">Include video audio</label>
+   <div id="loudness" hidden><label class="row" id="volumeLabel" for="volume">Clip volume <span id="percent">80%</span></label>
+   <input type="range" id="volume" min="0" max="100" value="80"></div>
    <button id="choose" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 11h18"/></svg>Choose video…</button>
    <p>MP4, MOV, MKV, WebM or M4V. FFmpeg prepares the first 10 minutes on this PC. Short clips loop.</p>
    <button id="reset" hidden>Remove clip and use countdown</button>
@@ -136,7 +177,25 @@ footer{font-size:11px;padding-top:12px;border-top:1px solid var(--line)}
  <summary>Outputs<small id="count">Waiting for OBS</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></summary>
  <div class="content"><div id="tracks"></div><p id="memory"></p></div>
 </details>
-<footer><span>DelayShift 0.6.1 · Beta</span><span>OBS 33.0.x</span></footer>
+<details id="prefs">
+ <summary>Preferences<small>Presets & updates</small></summary>
+ <div class="content">
+ <label>Quick delays in seconds</label>
+ <form id="quick"><div class="presets">
+ <input type="number" aria-label="Preset 1" min="1" max="600" required>
+ <input type="number" aria-label="Preset 2" min="1" max="600" required>
+ <input type="number" aria-label="Preset 3" min="1" max="600" required>
+ <input type="number" aria-label="Preset 4" min="1" max="600" required>
+ </div><button class="compact" type="submit">Save presets</button></form>
+ <p id="presetSaved" role="status"></p>
+ <label class="inline"><input id="updates" type="checkbox">Notify me about new releases</label>
+ <p>Checks public GitHub releases once a day while this dock is open. Includes betas.</p>
+ <button id="check" class="compact">Check for updates</button>
+ <p id="updateLine" role="status"></p>
+ </div>
+</details>
+<div class="update" id="newVersion" hidden><a target="_blank" rel="noreferrer noopener" href="https://github.com/SqueezeMeDeep/DelayShift/releases"></a></div>
+<footer><span>DelayShift 0.7.0 · Beta</span><span>OBS 33.0.x</span></footer>
 </main>
 <script>
 'use strict';
@@ -162,14 +221,22 @@ function value(n,edit=false){
  buttons();
 }
 function buttons(){
- const s=state||{}, feeds=s.outputs||[], ready=online&&!waiting&&!s.preparing;
+ const s=state||{}, feeds=s.outputs||[], ready=online&&!waiting&&!s.preparing&&!s.demo;
  const healthy=feeds.length>0&&!feeds.some(f=>f.warning);
  $('apply').disabled=!ready||!healthy||!valid()||!!s.finishing||seconds()===s.target;
  $('apply').textContent=s.target?'Update Delay':'Start Delay';
- $('end').disabled=!online||!s.target||(s.finishing&&healthy);
- $('end').textContent=s.finishing&&healthy?'Ending…':s.finishing?'Retry End':'End Delay';
+ $('end').disabled=!online||!s.target||!!s.finishing;
+ $('end').textContent=s.finishing?'Ending…':'End Delay';
  $('choose').disabled=!ready||!!feeds.length||!!s.target;
- $('reset').disabled=$('choose').disabled;
+ $('reset').disabled=$('preview').disabled=$('choose').disabled;
+ $('choose').disabled ||= !chosen() || (!!+$('corner').value&&!valid());
+ $('test').hidden=!!feeds.length||!!s.target||!online;
+ $('test').disabled=!online||waiting||!!s.preparing||(!s.demo&&!valid());
+ $('test').textContent=s.demo?'Stop offline test':'Run offline test';
+ $('demoNote').hidden=$('test').hidden||!!s.demo;
+ $('emergency').hidden=!s.target||!feeds.length||!online;
+ $('emergency').disabled=waiting;
+ $('timerHelp').textContent=valid()?'Rendered for '+time(seconds())+'. Reimport for a different duration.':'Select 1 to 600 seconds first.';
  $('minus').disabled=seconds()<=1;$('plus').disabled=seconds()>=600;
 }
 function status(label,tone=''){
@@ -190,14 +257,32 @@ function render(s){
  const enhanced=tracks.some(f=>f.multi);
  if(bad)status('Check outputs','warn');
  else if(s.preparing)status('Preparing');
+ else if(s.demo)status('Offline test','good');
  else if(!n)status('Offline');
  else if(s.finishing)status('Ending','good');
- else if(s.target)status(left?'Buffering':'Delayed','good');
+ else if(s.target){
+  const changing=tracks.some(f=>f.status==='Changing delay');
+  const buffering=tracks.some(f=>['Adding delay','Awaiting keyframe'].includes(f.status));
+  const settled=tracks.every(f=>f.status==='Delayed'&&f.ms>=s.target*1000);
+  status(changing?'Changing':buffering?'Buffering':settled?'Delayed':'Checking',settled?'good':'');
+ }
  else status('Live','good');
  $('meter').hidden=!s.target||!n;
  $('measured').textContent='Delay '+min.toFixed(1)+'s · Target '+s.target+'s';
  $('left').textContent=left?time(left)+' left':s.finishing?'Returning':'';
  $('bar').value=s.target?Math.max(0,Math.min(1,1-left/s.target)):0;
+ $('auto').textContent='Auto · '+([...$('profile').options].find(o=>+o.value===s.detected&&s.detected)?.textContent||'choose a format');
+ $('offline').hidden=!s.demo;
+ if(s.demo){
+  const t=s.demoTime;
+  const seen=s.demoState==='Adding delay'?'Countdown '+time(s.demoLeft):time(Math.max(0,t-s.demoSeconds));
+  $('offline').textContent='Test · '+s.demoState+' · Input '+time(t)+' · Viewer '+seen;
+ }
+ $('fallback').hidden=!(tracks.some(f=>f.fallback)||(s.overlay&&s.overlay!==(s.target||seconds())));
+ const w=s.target&&s.finishing&&bad?'Waiting for recovery. Emergency return skips remaining footage.':
+  s.target&&!s.finishing&&tracks.some(f=>!f.drain)?'End Delay cancels incomplete buffers. Delayed feeds will play through.':'';
+ $('warning').hidden=!w;$('warning').textContent=w;
+ if($('confirmBox').open&&(confirmTarget!==s.target||s.finishing!==confirmEnding))$('confirmBox').close();
  const msg=s.late?'Output attached late. Its first frames may have gone live.':s.message||
   (bad?'Check the format and status of each output below.':s.spread>500?'Outputs differ by more than half a second.':
   !n?'Start streaming in OBS to enable delay.':s.finishing?'Waiting for the queued footage to play through.':'');
@@ -206,9 +291,9 @@ function render(s){
  $('clipName').textContent=s.custom?s.clip:'Built-in countdown';
  const opt=[...$('profile').options].find(o=>+o.value===s.profile);
  $('fileInfo').textContent=s.custom?
-  time(Math.ceil(s.duration/1000))+' · '+(s.sound?'Audio on':'Muted')+' · '+(opt?.textContent||'')+' · Loops':
+  time(Math.ceil(s.duration/1000))+' · '+(s.sound?'Audio '+(s.volume??100)+'%':'Muted')+' · '+(opt?.textContent||'')+(s.overlay?' · Timer '+time(s.overlay):' · Loops'):
   'Viewers see the remaining time with silent audio.';
- if(s.profile&&s.profile!==profileSeen){$('profile').value=s.profile;$('audio').checked=!!s.sound;}
+ $('preview').hidden=!s.custom;
  profileSeen=s.profile;
  $('import').hidden=!!(n||s.target||s.preparing);
  $('reset').hidden=!s.custom;$('cancel').hidden=!s.canCancel;
@@ -230,7 +315,7 @@ function render(s){
  buttons();
 }
 function disconnected(){
- online=false;buttons();status('Disconnected','warn');
+ online=false;$('confirmBox').close();buttons();status('Disconnected','warn');
  notice('Open OBS and use Tools → DelayShift - Copy dock URL to reconnect.',true);
 }
 async function api(path,method){
@@ -262,11 +347,83 @@ $('range').oninput=()=>value(+$('range').value,true);
 $('minus').onclick=()=>value(valid()?Math.max(1,seconds()-1):1,true);
 $('plus').onclick=()=>value(valid()?Math.min(600,seconds()+1):1,true);
 for(const b of presets)b.onclick=()=>value(+b.dataset.sec,true);
-$('apply').onclick=()=>{if(valid()){clearTimeout(saveTimer);post('/delay/'+seconds())}};
+$('apply').onclick=()=>{
+ if(!valid())return;
+ clearTimeout(saveTimer);
+ const n=seconds();
+ if(state.target>n)ask('Shorten delay?','Reducing the delay skips queued gameplay.','Reduce to '+time(n),()=>post('/delay/'+n));
+ else post('/delay/'+n);
+};
 $('end').onclick=()=>post('/end');
-$('choose').onclick=()=>post('/choose/'+($('audio').checked?'audio/':'mute/')+$('profile').value);
+$('choose').onclick=()=>{
+ const pos=+$('corner').value,volume=$('audio').checked?+$('volume').value:0;
+ if(chosen()&&(!pos||valid()))post('/prepare/'+[chosen(),volume,pos,+$('color').value,pos?seconds():0].join('/'));
+};
+$('profile').onchange=buttons;
+$('corner').onchange=()=>{$('colors').hidden=!+$('corner').value;buttons()};
+$('audio').onchange=()=>{$('loudness').hidden=!$('audio').checked};
+$('volume').oninput=()=>{$('percent').textContent=$('volume').value+'%'};
+$('preview').onclick=()=>post('/preview');
+$('test').onclick=()=>post(state.demo?'/end':'/test/'+seconds());
+$('emergency').onclick=()=>ask('Jump to live now?','All destinations will skip queued footage. Viewers may see your current game and hear your microphone at the next keyframe.','Skip footage and go live',()=>post('/emergency/confirm'));
 $('cancel').onclick=()=>post('/cancel');
-$('reset').onclick=()=>{if(confirm('Remove the prepared clip and use the built-in countdown? Your original file will stay on this PC.'))post('/reset')};
+$('reset').onclick=()=>ask('Remove this clip?','Your original file stays on this PC.','Use countdown',()=>post('/reset'));
+function chosen(){return +$('profile').value||state?.detected||0}
+let confirmTarget,confirmEnding;
+function ask(title,detail,label,action){
+ confirmTarget=state.target;confirmEnding=state.finishing;
+ $('confirmTitle').textContent=title;$('confirmText').textContent=detail;
+ $('keep').onclick=()=>$('confirmBox').close();
+ $('discard').textContent=label;
+ $('discard').onclick=()=>{$('confirmBox').close();if(online&&state.target===confirmTarget)action()};
+ $('confirmBox').showModal();
+}
+const inputs=[...$('quick').querySelectorAll('input')];
+function storeLocal(k,v){try{localStorage.setItem('ds7.'+k,JSON.stringify(v));return true}catch{return false}}
+function getLocal(k){try{return JSON.parse(localStorage.getItem('ds7.'+k))}catch{return null}}
+function showPresets(arr){
+ if(!Array.isArray(arr)||arr.length!==4||!arr.every(x=>Number.isInteger(x)&&x>=1&&x<=600))arr=[30,60,120,180];
+ arr.forEach((x,i)=>{
+  inputs[i].value=x;presets[i].dataset.sec=x;
+  presets[i].textContent=x%60?x+'s':x/60+' min';
+  presets[i].setAttribute('aria-pressed',x===seconds());
+ });
+}
+showPresets(getLocal('quick'));
+$('quick').onsubmit=e=>{
+ e.preventDefault();const arr=inputs.map(i=>i.valueAsNumber);showPresets(arr);
+ $('presetSaved').textContent=storeLocal('quick',arr)?'Saved in this dock.':'Applied for this session.';
+};
+function displayVersion(v){
+ const ok=typeof v==='string'&&/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
+ const rank=x=>x.slice(1).split('.').reduce((a,b)=>a*10000+Number(b),0);
+ const newer=ok&&rank(v)>rank('v0.7.0');
+ $('newVersion').hidden=!newer;
+ if(newer)$('newVersion').querySelector('a').textContent='DelayShift '+v+' available · View release';
+ return newer;
+}
+async function checkUpdates(manual=false){
+ if(!manual&&!$('updates').checked)return;
+ const last=getLocal('checked');
+ if(!manual&&last&&Date.now()-last.time<86400000){displayVersion(last.version);return}
+ $('check').disabled=true;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ try{
+  const r=await fetch('https://api.github.com/repos/SqueezeMeDeep/DelayShift/releases?per_page=10',{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+  if(!r.ok)throw Error();
+  const data=await r.json();
+  const v=data.find(x=>!x.draft&&/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(x.tag_name))?.tag_name;
+  if(!v)throw Error();
+  if(!manual&&!$('updates').checked)return;
+  storeLocal('checked',{version:v,time:Date.now()});
+  $('updateLine').textContent=displayVersion(v)?'New release available.':'Up to date.';
+ }catch{$('updateLine').textContent='Could not check GitHub. Try again later.'}
+ finally{clearTimeout(timer);$('check').disabled=false}
+}
+$('updates').checked=getLocal('notify')===true;
+$('updates').onchange=()=>{storeLocal('notify',$('updates').checked);if($('updates').checked)checkUpdates();else $('newVersion').hidden=true};
+$('check').onclick=()=>checkUpdates(true);
+if(validKey){checkUpdates();setInterval(()=>checkUpdates(),3600000)}
 value(60);
 if(validKey){poll();setInterval(poll,400)}else disconnected();
 </script>

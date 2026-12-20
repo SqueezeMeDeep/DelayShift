@@ -120,7 +120,7 @@ static void tests() {
     jump.picture(frame(0));
     jump.picture(frame(1));
     jump.picture(frame(0));
-    assert(jump.mode == Mode::Fault);
+    assert(jump.mode == Mode::Filling);
     jump.finish();
     jump.picture(frame(30));
     assert(jump.mode == Mode::Live);

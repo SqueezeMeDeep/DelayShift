@@ -41,10 +41,9 @@ int main(int argc,char**argv){
     obs_encoder_get_frame_rate_divisor=[](void*v){return ((Profile*)v)->div;};
 #if TRACKS == 4 || TRACKS == 5
     auto missing=selected.reels.extract("852x480-30");assert(!missing.empty());
-    scan();assert(!A.proc);publish();std::cout<<"missing "<<state<<"\n";
-    assert(state.find("Missing 852x480-30 AVC")!=string::npos);
-    assert(state.find("Missing support on track 3")!=string::npos);
-    apply(total);assert(!wanted);outputs.clear();selected.reels.insert(std::move(missing));
+    scan();assert(A.proc);publish();
+    for(auto *t:outputs.at(&A)->renditions())assert(t->fallback&&!t->engine->hasReel());
+    outputs.clear();selected.reels.insert(std::move(missing));
 #endif
     auto sizeBefore=ladder[2].w;
     ladder[2].w=850;scan();apply(total);assert(!wanted&&!A.proc);outputs.clear();ladder[2].w=sizeBefore;

@@ -26,6 +26,8 @@ static bool custom(){return selected.preset!=0;}
 static std::map<string,DefaultSet> defaults;
 static std::mutex accessLock;
 static void choose(int,bool){}
+static void prepareVideo(Import){}
+static void previewVideo(){}
 static void resetMedia(){}
 static void mediaStatus(std::ostringstream&){}
 static std::shared_ptr<const Clip> getClip(string key){
@@ -94,7 +96,7 @@ static void checkSingle(int id,const fs::path& clips,const fs::path& clocks){
    assert(A.proc&&outputs.size()==1&&tracks().size()==1);
    auto& stream=*outputs.at(&A);
    assert(!stream.multitrack&&stream.mediaKey()==key&&stream.engine);
-   assert(stream.engine->hasReel()==clip&&stream.engine->hasClock()!=clip);
+   assert(stream.engine->hasReel()==clip&&stream.engine->hasClock());
    assert(step(A,0,0));
    apply(5);assert(wanted==5);
    const int tick=60/single.fps;
@@ -109,12 +111,103 @@ static void checkSingle(int id,const fs::path& clips,const fs::path& clocks){
  }
  defaults.erase(key);
 }
+void resetTest(){
+ outputs.clear();A=Endpoint{};B=Endpoint{};wanted=0;finishing=false;message.clear();selected={};hookup();
+}
+static int64_t stamp(Endpoint &out,int tick,bool video){
+ auto ts=video?tick*second/60:tick*1024*second/48000;
+ Packet f{};f.data=Output::allocate(sizeof(ts));memcpy(f.data,&ts,sizeof(ts));f.size=sizeof(ts);f.type=video;f.us=ts;f.key=video&&tick%120==0;f.dts=f.pts=ts;
+ out.proc(&out,&f,nullptr,out.user);
+ int64_t output=-1;
+ if(f.size>=sizeof(ts))memcpy(&output,f.data+f.size-sizeof(ts),sizeof(ts));
+ obs_encoder_packet_release(&f);
+ return output;
+}
+void preservation(){
+ for(int variant=0;variant<3;variant++){
+  resetTest();scan();
+  int t=0,bTick=0,audioTick=0,bAudio=0;
+  auto advance=[&](){
+   if(t==127*60&&variant==1){B.reconnect=true;scan();B.reconnect=false;scan();bTick=bAudio=0;}
+   if(t==127*60&&variant==2){B.active=false;scan();B.active=true;scan();bTick=bAudio=0;}
+   auto out=stamp(A,t,true);stamp(B,bTick,true);
+   int64_t audio=-1;
+   while(1024*audioTick*second/48000<(t+1)*second/60)audio=stamp(A,audioTick++,false);
+   while(1024*bAudio*second/48000<(bTick+1)*second/60)stamp(B,bAudio++,false);
+   if(t%3==0){scan();publish();}
+   ++t;++bTick;return std::make_pair(out,audio);
+  };
+  advance();apply(120);
+  while(t<135*60+30)advance();
+  auto before=advance();
+  const auto clicked=(t-1)*second/60;
+  assert(clicked-before.first==120*second);
+  std::cout<<"scenario "<<variant<<" ("<<(variant==0?"normal":variant==1?"timestamp reset":"late return")<<")  before: "<<label(outputs.at(&B)->engine->mode)<<" | ";
+  apply(-1);
+  std::cout<<"A queue bytes immediately after click "<<outputs.at(&A)->engine->used<<" | ";
+  assert(outputs.at(&A)->engine->used>0);
+  apply(-1);
+  assert(outputs.at(&A)->engine->mode==Mode::Finishing);
+  bool complete=false;
+  int64_t lastDelayed=before.first;
+  while(t<280*60){
+   auto data=advance();
+   if(outputs.at(&A)->engine->mode==Mode::Live){
+    assert(lastDelayed>=clicked&&lastDelayed<=clicked+second);
+    complete=true;
+    std::cout<<"Back to live after "<<((t-1)*second/60-clicked)/1.e6<<"s | last delayed picture BEFORE click by "<<(clicked-lastDelayed)/1.e6<<"s\n";break;
+   }
+   if(data.first>=0)lastDelayed=data.first;
+  }
+  assert(complete);outputs.clear();
+ }
+}
+
+void recovery(){
+ resetTest();B.active=false;scan();step(A,0,0);apply(5);
+ for(int i=1;i<=600;i++)step(A,i,0);
+ assert(outputs.at(&A)->engine->mode==Mode::Playing);
+ for(bool explicitEvent:{false,true}){
+   if(explicitEvent){A.reconnect=true;scan();A.reconnect=false;scan();}
+   for(int i=0;i<=600;i++){
+     auto unchanged=step(A,i,0);
+     if(i<300)assert(!unchanged);
+     if(i%15==0)publish();
+   }
+   assert(outputs.at(&A)->engine->mode==Mode::Playing&&outputs.at(&A)->engine->delay()>=5*second);
+ }
+ apply(-2);assert(outputs.at(&A)->engine->used==0);
+ for(int i=601;i<=720;i++)step(A,i,0);
+ publish();assert(!wanted&&!finishing);
+ resetTest();B.active=false;selected.preset=1;
+ obs_get_video_info=[](VideoInfo*v){v->outputWidth=1664;v->outputHeight=936;v->num=60000;v->den=1001;return true;};
+ assert(detectFormat()==16);
+ obs_encoder_get_width=[](void*)->uint32_t{return 1664;};
+ obs_encoder_get_height=[](void*)->uint32_t{return 936;};
+ defaults["1664x936-60"].standby=defaults["1920x1080-60"].standby;
+ Clip frames(36000);
+ for(int i=0;i<36000;i++){frames[i].key=i%60==0;frames[i].bytes={0xbb};}
+ defaults["1664x936-60"].countdown=std::make_shared<Countdown>(std::move(frames),60);
+ scan();step(A,0,0);apply(5);
+ assert(wanted==5&&outputs.at(&A)->fallback&&outputs.at(&A)->engine->hasClock());
+ for(int i=1;i<480;i++)step(A,i,0);
+ assert(outputs.at(&A)->engine->mode==Mode::Playing);
+ resetTest();apply(-2005);assert(demo);
+ demo->start-=18000;
+ for(int i=0;i<18;i++)advanceDemo();
+ assert(!demo&&message.find("passed")!=string::npos);
+ apply(-2005);assert(demo);scan();advanceDemo();assert(!demo);
+ resetTest();
+ std::cout<<"PASS timestamp restart, reconnect, emergency, auto 59.94, fallback and offline engine"<<std::endl;
+}
+
 int main(int argc,char** argv){
  hookup();
  if(argc==3){
     for(int id:{16,17,18,19})checkSingle(id,argv[1],argv[2]);
     return 0;
  }
+ preservation();recovery();
  B.active=false;scan();step(A,0,0);assert(outputs.size()==1);
  apply(5);assert(wanted==5);
  for(int i=1;i<=600;i++){step(A,i,0);if(i%15==0)publish();}
@@ -127,13 +220,14 @@ int main(int argc,char** argv){
  scan();step(A,0,0);step(B,0,60);apply(30);
  for(int i=0;i<=1805;i++){step(A,i,0);step(B,i,60);}
  log("30.083s, before end");apply(-1);
- publish();assert(outputs[&A]->engine->mode==Mode::Returning&&outputs[&B]->engine->mode==Mode::Returning);
- for(int i=1806;i<=1921;++i){
-   step(A,i,0);step(B,i,60);
-   for(auto &v:outputs)assert(v.second->engine->mode==Mode::Returning||v.second->engine->mode==Mode::Live);
+ publish();assert(outputs[&A]->engine->mode==Mode::Finishing&&outputs[&B]->engine->mode==Mode::Ready);
+ for(int i=1806;i<=3780;++i){
+   step(A,i,0);step(B,i,60);if(i%4==0)publish();
+   if(i<3600) assert(outputs[&A]->engine->mode==Mode::Finishing);
  }
- log("32.017s, after coordinated cancel");
+ log("Preserved delayed destination while peer was filling");
  assert(!finishing&&!wanted);
+ outputs.clear();A=Endpoint{};B=Endpoint{};scan();step(A,1920,0);step(B,1920,60);
  apply(5);
  for(int i=1922;i<2510;++i){step(A,i,0);step(B,i,60);}
  apply(-1);bool sawWait=false;

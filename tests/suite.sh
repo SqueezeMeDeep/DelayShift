@@ -7,6 +7,9 @@ for name in reliability countdown; do
     g++ -std=c++17 -O2 "tests/$name.cpp" -o "$temp/$name"
     "$temp/$name"
 done
+g++ -std=c++17 -O2 tests/installer.cpp -o "$temp/setup"
+(cd "$temp" && ./setup)
+python3 tests/edits.py
 python3 tests/startup.py
 python3 tests/group.py
 bash tests/run.sh

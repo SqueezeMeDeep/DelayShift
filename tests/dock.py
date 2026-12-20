@@ -24,7 +24,7 @@ def route(req):
             req.fulfill(json={'accepted':True})
         else:req.fulfill(json=state)
 
-state=dict(outputs=[],seconds=60,target=0,custom=0,profile=0,message='',preparing=0)
+state=dict(detected=1,outputs=[],seconds=60,target=0,custom=0,profile=0,message='',preparing=0)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=args.browser,headless=True)
     page=b.new_page(viewport={'width':370,'height':720})
@@ -47,18 +47,30 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('#tag').textContent==='Offline'")
     assert loc('apply').is_disabled()
     page.locator('#video summary').click()
-    assert loc('profile').input_value()=='1'
+    assert loc('profile').input_value()=='0'
+    assert '1080p60' in loc('auto').text_content()
+    render(detected=16)
+    loc('choose').click()
+    page.wait_for_timeout(380)
+    assert '/prepare/16/0/0/0/0' in visits
+    render(detected=0)
+    assert loc('choose').is_disabled()
+    render(detected=1)
     for number,label in [(16,'936p60'),(17,'936p30'),(18,'864p60'),(19,'864p30')]:
         loc('profile').select_option(str(number))
         assert loc('profile').locator('option:checked').inner_text().startswith(label)
         loc('choose').click()
         page.wait_for_timeout(380)
-        assert '/choose/mute/'+str(number) in visits
+        assert '/prepare/'+str(number)+'/0/0/0/0' in visits
     loc('profile').select_option('102')
     loc('audio').check()
+    loc('volume').fill('40')
+    assert loc('percent').inner_text()=='40%'
+    loc('corner').select_option('4')
+    loc('color').select_option('2')
     loc('choose').click()
     page.wait_for_timeout(380)
-    assert '/choose/audio/102' in visits
+    assert '/prepare/102/40/4/2/60' in visits
     check('import')
     render(preparing=1,canCancel=1,message='Preparing file 1 of 8. Keep OBS open.')
     assert loc('cancel').is_visible() and not loc('choose').is_visible()
@@ -69,10 +81,22 @@ with sync_playwright() as p:
            clip='clip & <video> ' + 'a'*80 + '.mp4',message='Your video is ready.')
     assert page.locator('#clipName video').count()==0
     check('ready')
-    page.on('dialog',lambda d:d.accept())
+    loc('preview').click()
+    page.wait_for_timeout(380)
+    assert '/preview' in visits
     loc('reset').click()
+    loc('discard').click()
     page.wait_for_timeout(380)
     assert '/reset' in visits
+    loc('test').click()
+    page.wait_for_timeout(380)
+    assert '/test/60' in visits
+    render(demo=1,demoState='Adding delay',demoTime=1,demoLeft=59,demoSeconds=60)
+    assert loc('tag').inner_text()=='Offline test' and '00:59' in loc('offline').inner_text()
+    loc('test').click()
+    page.wait_for_timeout(380)
+    assert visits[-1]=='/end'
+    render(demo=0)
     track=dict(name='Twitch',format='1920x1080-60',status='Live',warning=0,ms=0,mb=0,left=0,multi=1,index=0,codec='H.264')
     render(outputs=[track],message='',custom=0,profile=0)
     assert loc('apply').is_enabled() and not loc('choose').is_visible()
@@ -90,13 +114,50 @@ with sync_playwright() as p:
     loc('end').click()
     page.wait_for_timeout(380)
     assert '/end' in visits
+    render(target=15,outputs=[dict(track,status='Adding delay',ms=38016,left=0,drain=0)])
+    assert loc('tag').inner_text()=='Buffering'
+    render(target=30,outputs=[dict(track,status='Changing delay',ms=120000,left=0,drain=1)])
+    assert loc('tag').inner_text()=='Changing'
+    render(target=30,outputs=[dict(track,status='Delayed',ms=30000,fallback=1,drain=1)])
+    assert loc('tag').inner_text()=='Delayed' and loc('fallback').is_visible()
+    loc('seconds').fill('15')
+    loc('apply').click()
+    assert loc('confirmBox').is_visible()
+    loc('keep').click()
+    assert '/delay/15' not in visits
+    loc('emergency').click()
+    loc('keep').click()
+    assert '/emergency/confirm' not in visits
+    loc('emergency').click()
+    loc('discard').click()
+    page.wait_for_timeout(380)
+    assert visits[-1]=='/emergency/confirm'
     render(target=0,outputs=[track,dict(track,index=1,warning=1,status='Stale A/V',format='852x480-30')])
     assert loc('apply').is_disabled() and loc('tag').inner_text()=='Check outputs'
     check('warning')
     render(outputs=[track],late=1)
     assert 'late' in loc('notice').inner_text()
+    render(outputs=[],target=0,late=0,message='',custom=0,seconds=60)
+    page.locator('#prefs summary').click()
+    page.get_by_label('Preset 1').fill('95')
+    page.get_by_text('Save presets',exact=True).click()
+    assert page.locator('[data-sec="95"]').count()==1
+    calls=[]
+    def release(req):
+        calls.append(req.request.headers)
+        req.fulfill(json=[{'tag_name':'v0.8.0','draft':False}],headers={'Access-Control-Allow-Origin':'*'})
+    page.route('https://api.github.com/**',release)
+    assert not calls
+    loc('updates').check()
+    loc('newVersion').wait_for(state='visible')
+    assert 'v0.8.0' in loc('newVersion').inner_text() and 'x-delayshift' not in calls[0]
+    assert 'referer' not in calls[0]
+    check('preferences')
+    page.reload()
+    loc('newVersion').wait_for(state='visible')
+    assert len(calls)==1 and page.locator('[data-sec="95"]').count()==1
     page.goto((root/'dock.html').as_uri())
     assert loc('apply').is_disabled() and loc('choose').is_disabled()
     assert not errors,errors
     b.close()
-print('PASS dock at 245 to 455 px, import, reset, cancellation, range limits, countdown, stale outputs, late attachment and disconnection')
+print('PASS preview, volume, overlay, presets, emergency cancel, updates, offline test, dock at 245 to 455 px, import, reset, cancellation, range limits, countdown, stale outputs, late attachment and disconnection')

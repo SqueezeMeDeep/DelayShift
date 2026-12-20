@@ -7,13 +7,15 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=root/'dist'
 dist.mkdir(exist_ok=True)
-name='DelayShift-0.6.1'
+name='DelayShift-0.7.0'
 source=[
     'README.md','RELEASE.md','BUILDING.md','START-HERE.txt','LICENSE',
     '.gitignore','.gitattributes','.clang-format','.github/workflows/release.yml',
     'Install-OBS33.cmd','Portable-Only.cmd','dock.html',
     'src/bridge.hpp','src/commands.hpp','src/control.hpp','src/engine.hpp',
     'src/formats.inc','src/media.hpp','src/obs.hpp','src/plugin.cpp',
+    'src/import.hpp','src/operations.hpp','tests/edits.py','tests/installer.cpp',
+    'tools/setup.cpp','tools/setup.rc','tools/setup.manifest','tools/install.hpp','tools/installer.py',
     'src/reel.hpp','src/video.hpp',
     'tests/cache.cpp','tests/countdown.cpp','tests/dock.py','tests/enhanced.py',
     'tests/group.py','tests/media.py','tests/reliability.cpp','tests/run.sh',
@@ -28,7 +30,8 @@ installer=(root/'Install-OBS33.cmd').read_text()
 installed=re.search(r'for %%F in \(([^)]+)\) do',installer)
 assert installed and sorted(installed[1].split())==sorted(keys)
 dock=(root/'dock.html').read_text()
-assert set(map(int,re.findall(r'<option value="(\d+)"',dock)))==set(range(1,len(keys)+1))|{101,102}
+dock=dock.split('<select id="profile">')[1].split('</select>')[0]
+assert set(map(int,re.findall(r'<option [^>]*value="(\d+)"',dock)))==set(range(0,len(keys)+1))|{101,102}
 
 def package(windows):
     folder=name+('-Windows-x64' if windows else '-Source')
@@ -58,3 +61,5 @@ def package(windows):
 if __name__=='__main__':
     package(False)
     package(True)
+    from installer import make_setup
+    make_setup(root,keys,name)

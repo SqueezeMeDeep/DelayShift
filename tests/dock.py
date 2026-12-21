@@ -118,13 +118,26 @@ with sync_playwright() as p:
     assert loc('tag').inner_text()=='Buffering'
     render(target=30,outputs=[dict(track,status='Changing delay',ms=120000,left=0,drain=1)])
     assert loc('tag').inner_text()=='Changing'
-    render(target=30,outputs=[dict(track,status='Delayed',ms=30000,fallback=1,drain=1)])
+    render(seconds=30,target=30,outputs=[dict(track,status='Delayed',ms=30000,fallback=1,drain=1)])
     assert loc('tag').inner_text()=='Delayed' and loc('fallback').is_visible()
     loc('seconds').fill('15')
+    page.wait_for_timeout(500)
+    assert '/save/15' not in visits
     loc('apply').click()
     assert loc('confirmBox').is_visible()
     loc('keep').click()
-    assert '/delay/15' not in visits
+    assert loc('seconds').input_value()=='30' and '/reduce/30/15' not in visits
+    loc('seconds').fill('15')
+    loc('apply').click()
+    page.keyboard.press('Escape')
+    assert loc('seconds').input_value()=='30'
+    loc('seconds').fill('15')
+    loc('apply').click()
+    loc('discard').click()
+    page.wait_for_timeout(380)
+    assert visits[-1]=='/reduce/30/15'
+    render(seconds=15,target=15,outputs=[dict(track,status='Recovering delay',ms=14167,drain=1)])
+    assert 'play through' in loc('warning').inner_text()
     loc('emergency').click()
     loc('keep').click()
     assert '/emergency/confirm' not in visits
@@ -132,6 +145,27 @@ with sync_playwright() as p:
     loc('discard').click()
     page.wait_for_timeout(380)
     assert visits[-1]=='/emergency/confirm'
+    render(finishing=1,separate=1,outputs=[dict(track,status='Waiting for peers'),dict(track,warning=1,status='Stale primary audio')])
+    assert loc('separate').is_visible()
+    loc('separate').click()
+    render(separate=0)
+    assert not loc('confirmBox').is_visible()
+    render(separate=1)
+    loc('separate').click()
+    loc('discard').click()
+    page.wait_for_timeout(380)
+    assert visits[-1]=='/finish-ready/confirm'
+    render(target=0,finishing=0,separate=0,held=1,canRelease=0,outputs=[track,dict(track,held=1,warning=1,status='Stale audio track 2')])
+    assert not loc('releaseHeld').is_visible()
+    render(canRelease=1,outputs=[track,dict(track,held=1,status='Held on standby')])
+    assert loc('tag').inner_text()=='Live + standby'
+    loc('releaseHeld').click()
+    loc('discard').click()
+    page.wait_for_timeout(380)
+    assert visits[-1]=='/release-held/confirm'
+    render(held=0,canRelease=0,target=5,outputs=[track,dict(track,unprotected=1,warning=1,status='Missing 1600x900-60 AVC')])
+    assert 'may be live' in loc('warning').inner_text() and 'May be live' in loc('tracks').inner_text()
+    print('PASS canceled and confirmed reductions, recovery, separate finish, held return and live output warning')
     render(target=0,outputs=[track,dict(track,index=1,warning=1,status='Stale A/V',format='852x480-30')])
     assert loc('apply').is_disabled() and loc('tag').inner_text()=='Check outputs'
     check('warning')

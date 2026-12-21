@@ -70,7 +70,7 @@ bool step(Endpoint& e,int i,int phase){
  if(e.proc){
     e.proc(&e,&f,nullptr,e.user);
     auto *o=static_cast<Output*>(e.user);
-    o->lastAudio=Output::millis();
+    o->audioSeen[0]=Output::millis();
  }
  bool unchanged=f.size==1&&f.data[0]==0xee;
  obs_encoder_packet_release(&f);return unchanged;
@@ -270,9 +270,9 @@ int main(int argc,char** argv){
  assert(state.find("Stale A/V")!=string::npos);
  apply(20);assert(wanted==5);
  outputs[&B]->lastVideo=Output::millis();
- outputs[&B]->lastAudio-=10000;
+ outputs[&B]->audioSeen[0]-=10000;
  apply(15);assert(wanted==5);
- outputs[&B]->lastAudio=Output::millis();
+ outputs[&B]->audioSeen[0]=Output::millis();
  outputs[&B]->bps=2000000;apply(600);assert(wanted==5);
  log("Over budget");
  // Simulate replacement allocation failure. The original belongs to OBS.

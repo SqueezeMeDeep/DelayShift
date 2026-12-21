@@ -50,7 +50,7 @@ int main(int argc,char**argv){
     ladder[3].codec="av1";scan();apply(total);assert(!wanted&&!A.proc);outputs.clear();ladder[3].codec="h264";
     scan();assert(A.proc&&tracks().size()==nVideo);
     auto lanes=outputs[&A]->renditions();
-    for(auto &t:lanes){t->lastVideo=Output::millis();t->lastAudio=Output::millis();}
+    for(auto &t:lanes){t->lastVideo=Output::millis();t->audioSeen.fill(Output::millis());}
     lanes[2]->lastVideo-=4000;apply(total);assert(!wanted);lanes[2]->lastVideo=Output::millis();
     auto feed=[&](bool video,size_t track,Tick us,bool key)->Bytes{
         Packet pkt{};pkt.type=video;pkt.track=track;pkt.us=us;pkt.pts=pkt.dts=us;pkt.key=key;

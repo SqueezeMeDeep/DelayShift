@@ -5,7 +5,31 @@
 #include <algorithm>
 #include <string_view>
 namespace ds {
+constexpr int reductionBase = 10000;
+constexpr int finishHealthy = -9, releaseHeld = -10;
 inline int actionFor(std::string_view path) {
+    if (path == "/finish-ready/confirm")
+        return finishHealthy;
+    if (path == "/release-held/confirm")
+        return releaseHeld;
+    // Encode both values in the same atomic command. Reject stale confirmations.
+    if (path.substr(0, 8) == "/reduce/") {
+        path.remove_prefix(8);
+        auto split = path.find('/');
+        if (split == std::string_view::npos)
+            return 0;
+        auto number = [](std::string_view s) {
+            if (s.empty() || s.size() > 3 || s.front() == '0' ||
+                s.find_first_not_of("0123456789") != std::string_view::npos)
+                return 0;
+            int n = 0;
+            for (auto c : s)
+                n = n * 10 + c - '0';
+            return n <= 600 ? n : 0;
+        };
+        int from = number(path.substr(0, split)), to = number(path.substr(split + 1));
+        return to && to < from ? reductionBase + from * 601 + to : 0;
+    }
     if (path == "/emergency/confirm")
         return -2;
     if (path == "/preview")

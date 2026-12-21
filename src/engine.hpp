@@ -89,7 +89,7 @@ class Engine {
     size_t pos = 0, cap;
     Tick last = -1, mark = -1, source = -1, actual = 0;
     int target = 0, applied = 0, prior = 0;
-    bool sendingHold = false, resuming = false;
+    bool sendingHold = false, resuming = false, established = false;
     static size_t cost(const Frame &f) { return f.bytes.size() + sizeof(Frame) + 16; }
     Frame pop(Queue &q) {
         auto f = std::move(q.front());
@@ -117,6 +117,7 @@ class Engine {
         applied = prior = 0;
         pos = 0;
         mark = -1;
+        established = false;
         sendingHold = false;
         resuming = false;
         reelStart = -1;
@@ -189,9 +190,11 @@ class Engine {
     bool hasClock() const { return bool(clockTrack); }
     bool hasReel() const { return bool(reel); }
     bool canDrain() const {
-        return mode == Mode::Playing ||
-               (mode == Mode::Filling && prior > 0 && !video.empty() && video.front().key);
+        // A short input gap can temporarily empty the queue while we wait
+        // for a decodable picture. End must keep its marker during that wait.
+        return mode == Mode::Playing || (mode == Mode::Filling && established);
     }
+    bool recovering() const { return mode == Mode::Filling && established && !prior; }
     bool pending() const { return mode == Mode::Playing && target != applied; }
     int seconds() const { return target; }
     Tick delay() const { return actual; }
@@ -234,7 +237,7 @@ class Engine {
     }
     void finish(bool group = false, bool cancel = false) {
         if (!cancel && canDrain()) {
-            if (mode == Mode::Filling)
+            if (mode == Mode::Filling && prior > 0)
                 applied = prior;
             prior = 0;
             target = applied;
@@ -247,6 +250,20 @@ class Engine {
             target = 0;
             mode = untouched && !group ? Mode::Live : (group ? Mode::Ready : Mode::Returning);
         }
+    }
+    // A stalled destination may reappear after the other outputs have
+    // returned. Keep sending slate and silence until an explicit choice.
+    void park() {
+        clear();
+        last = -1;
+        target = 0;
+        mode = Mode::Ready;
+    }
+    void rearm(int seconds) {
+        park();
+        mode = Mode::Armed;
+        sendingHold = true;
+        set(seconds);
     }
     void release() {
         if (mode == Mode::Ready) {
@@ -347,6 +364,7 @@ class Engine {
         pos = 0;
         prior = 0;
         source = out.at;
+        established = true;
         clockLeft = subframe = 0;
         sendingHold = false;
         bool header = resuming;

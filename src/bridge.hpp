@@ -31,18 +31,30 @@ struct Output {
     std::unique_ptr<Engine> engine;
     int64_t packets = 0;
     bool attached = false, late = false, reconnectSeen = false, fallback = false;
+    // These flags belong to the output, including all its video qualities.
+    bool parked = false;
+    int64_t retryAt = 0;
+    std::array<void *, 6> audioEncoders{};
+    std::array<int64_t, 6> audioSeen{};
     Packet emergency[2]{};
     std::string name;
-    int64_t lastVideo = 0, lastAudio = 0, windowStart = 0;
+    int64_t lastVideo = 0, windowStart = 0;
     uint64_t windowBytes = 0, bps = 0;
     static int64_t millis() {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
                    std::chrono::steady_clock::now().time_since_epoch())
             .count();
     }
+    int missingAudio(int64_t now) const {
+        if (!index)
+            for (size_t i = 0; i < audioSeen.size(); ++i)
+                if (audioEncoders[i] && (!audioSeen[i] || now - audioSeen[i] >= 1500))
+                    return int(i);
+        return -1;
+    }
     bool fresh() const {
-        auto now = millis();
-        return lastVideo && now - lastVideo < 1500 && (index || (lastAudio && now - lastAudio < 1500));
+        const auto now = millis();
+        return lastVideo && now - lastVideo < 1500 && missingAudio(now) < 0;
     }
     static uint8_t *allocate(size_t size) {
         auto mem = static_cast<long *>(bmalloc(sizeof(long) + size));
@@ -139,10 +151,9 @@ struct Output {
             problem = "Waiting for primary video";
         uint8_t *b = nullptr;
         size_t n = 0;
-        bool audio = false;
         for (size_t i = 0; i < 6; i++)
             if (auto a = obs_output_get_audio_encoder(ptr, i)) {
-                audio = true;
+                audioEncoders[i] = a;
                 auto codec = obs_encoder_get_codec(a);
                 if (!codec || std::strcmp(codec, "aac") || obs_encoder_get_sample_rate(a) != 48000 ||
                     !obs_encoder_get_extra_data(a, &b, &n) || !b || n < 2 || (b[0] >> 3) != 2 ||
@@ -151,8 +162,8 @@ struct Output {
                     return;
                 }
             }
-        if (!audio)
-            problem = "Requires audio and video";
+        if (!audioEncoders[0])
+            problem = "Requires primary audio";
     }
     static void packet(void *, Packet *p, void *, void *user) noexcept {
         auto &main = *static_cast<Output *>(user);
@@ -175,7 +186,11 @@ struct Output {
         if (p->type == 1)
             o.lastDts = p->us;
         auto now = millis();
-        (p->type == 1 ? o.lastVideo : o.lastAudio) = now;
+        if (p->type == 1)
+            o.lastVideo = now;
+        else if (p->track < o.audioSeen.size() && o.audioEncoders[p->track] &&
+                 (!p->encoder || p->encoder == o.audioEncoders[p->track]))
+            o.audioSeen[p->track] = now;
         if (!o.windowStart)
             o.windowStart = now;
         o.windowBytes += p->size;

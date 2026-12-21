@@ -39,8 +39,12 @@ struct Reel {
     const Bytes *soundAt(Tick elapsed) const {
         if (!audio || audio->empty() || elapsed < 0)
             return nullptr;
-        const Tick duration = (Tick(video.size()) * second + fps / 2) / fps;
-        const size_t i = size_t((elapsed % duration) * 48000 / (1024 * second));
+        // OBS timestamps have microsecond precision. Recover the closest
+        // sample before dividing into 1024-sample packets. Truncating twice
+        // maps e.g. 21333 us to packet 0 instead of packet 1.
+        const Tick samples = (elapsed * 48000 + second / 2) / second;
+        const Tick loop = Tick(video.size()) * (48000 / fps);
+        const size_t i = size_t((samples % loop) / 1024);
         return i < audio->size() ? &(*audio)[i] : nullptr;
     }
 };

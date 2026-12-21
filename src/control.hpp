@@ -73,7 +73,7 @@ static void serve(SOCKET s) {
             if (action == -1 || action == -2) {
                 request = action;
                 body = "{\"accepted\":true}";
-            } else if (action > 1000) {
+            } else if (action > 1000 && action <= 1600) {
                 saveSeconds = action;
                 body = "{\"accepted\":true}";
             } else

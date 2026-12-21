@@ -2,6 +2,9 @@
 #include "video.hpp"
 #define API extern "C" __declspec(dllexport)
 static std::map<void *, std::unique_ptr<Output>> outputs;
+// Retain explicit standby decisions across brief output removal in the
+// same stream session. Never keep a pointer to a removed OBS object.
+static std::map<std::string, unsigned> heldNames;
 // The output owns the callback and OBS reference. Each encoder owns its
 // complete queue, source headers, fallback slate and health information.
 static std::vector<std::pair<void *, Output *>> tracks() {
@@ -15,6 +18,7 @@ static UINT_PTR timer = 0;
 static size_t keys[2]{};
 static int wanted = 0, saved = 60;
 static bool finishing = false, busy = false;
+static bool emergencyEnding = false;
 static bool collect(void *data, void *p) {
     if ((obs_output_get_flags(p) & 8) && obs_output_active(p)) {
         auto ref = obs_output_get_ref(p);
@@ -26,8 +30,12 @@ static bool collect(void *data, void *p) {
 static void scan() {
     std::vector<void *> list;
     obs_enum_outputs(collect, &list);
+    if (list.empty())
+        heldNames.clear();
     for (auto it = outputs.begin(); it != outputs.end();) {
         if (std::find(list.begin(), list.end(), it->first) == list.end()) {
+            if (!list.empty() && it->second->parked)
+                ++heldNames[it->second->name];
             if (wanted)
                 message = "Output stopped. Check the remaining destinations.";
             it = outputs.erase(it);
@@ -36,17 +44,22 @@ static void scan() {
     }
     for (auto p : list) {
         auto it = outputs.find(p);
+        bool parked = it != outputs.end() && it->second->parked;
+        const bool disconnected = obs_output_reconnecting(p);
         // OBS can recreate the encoders while keeping the same output object.
         // Drop only that callback and re-inspect metadata before re-arming it.
-        if (it != outputs.end() && it->second->attached && !obs_output_reconnecting(p)) {
+        if (it != outputs.end() && it->second->attached && !disconnected) {
             bool replace = false;
-            {
-                for (auto *lane : it->second->renditions()) {
-                    auto *encoder = obs_output_get_video_encoder2(p, lane->index);
-                    if (encoder && lane->videoEncoder != encoder)
-                        replace = true;
-                }
+            auto &old = *it->second;
+            for (size_t i = 0; i < Output::maxVideo; ++i) {
+                auto *lane = i ? old.extra[i].get() : &old;
+                auto *encoder = obs_output_get_video_encoder2(p, i);
+                if ((lane ? lane->videoEncoder : nullptr) != encoder)
+                    replace = true;
             }
+            for (size_t i = 0; i < old.audioEncoders.size(); ++i)
+                if (obs_output_get_audio_encoder(p, i) != old.audioEncoders[i])
+                    replace = true;
             if (replace) {
                 outputs.erase(it);
                 it = outputs.end();
@@ -54,11 +67,17 @@ static void scan() {
                     message = "Rebuilding delay after an encoder change.";
             }
         }
-        if (it != outputs.end() && (it->second->problem.empty() || it->second->problem == "Group blocked" ||
-                                    it->second->problem.rfind("Missing ", 0) == 0)) {
+        // Failed inspections must never become permanent. A reconnect or
+        // replacement encoder bypasses the backoff for unreadable files.
+        if (it != outputs.end() && !it->second->attached && !disconnected && !it->second->reconnectSeen &&
+            it->second->retryAt > Output::millis() &&
+            it->second->videoEncoder == obs_output_get_video_encoder2(p, 0)) {
+            obs_output_release(p);
+            continue;
+        }
+        if (it != outputs.end() && it->second->attached) {
             auto &old = *it->second;
-            bool disconnected = obs_output_reconnecting(p);
-            if (old.attached && (disconnected || old.reconnectSeen)) {
+            if (disconnected || old.reconnectSeen) {
                 if (disconnected != old.reconnectSeen) {
                     old.reconnectSeen = disconnected;
                     for (auto *lane : old.renditions()) {
@@ -67,7 +86,8 @@ static void scan() {
                         lane->lastDts = -1;
                         if (lane->engine)
                             lane->engine->interrupt();
-                        lane->lastAudio = lane->lastVideo = 0;
+                        lane->lastVideo = 0;
+                        lane->audioSeen.fill(0);
                     }
                     if (wanted)
                         message = disconnected
@@ -79,15 +99,25 @@ static void scan() {
             continue;
         }
         auto o = std::make_unique<Output>(p);
+        o->reconnectSeen = disconnected;
         if (auto name = obs_output_get_name(p)) {
             for (; *name && o->name.size() < 48; ++name) {
                 if (*name >= 32 && *name < 127 && *name != 34 && *name != 92)
                     o->name += *name;
             }
         }
+        if (!parked && it == outputs.end()) {
+            auto found = heldNames.find(o->name);
+            if (found != heldNames.end()) {
+                parked = true;
+                if (!--found->second)
+                    heldNames.erase(found);
+            }
+        }
+        o->parked = parked;
         if (preparing())
             o->problem = "Waiting for video";
-        else if (obs_output_reconnecting(p))
+        else if (disconnected)
             o->problem = "Reconnecting";
         else
             o->inspect();
@@ -129,7 +159,9 @@ static void scan() {
                 if (o->problem.empty()) {
                     for (auto *t : group) {
                         t->late = wanted > 0;
-                        if (wanted) {
+                        if (parked) {
+                            t->engine->park();
+                        } else if (wanted) {
                             t->engine->set(wanted);
                             if (finishing)
                                 t->engine->finish(true, true);
@@ -142,6 +174,7 @@ static void scan() {
                 }
             } catch (...) {
                 o->problem = "Cannot load hold video";
+                o->retryAt = Output::millis() + 1000;
             }
             if (!o->attached)
                 for (auto *t : group) {
@@ -156,6 +189,7 @@ static void scan() {
         message = "Outputs stopped. Delay still armed. Press End Delay before restarting.";
 }
 #include "operations.hpp"
+#include "return.hpp"
 static void apply(int cmd) {
     if (!cmd)
         return;
@@ -169,9 +203,36 @@ static void apply(int cmd) {
         message = "Offline test stopped.";
         return;
     }
-    if (cmd == -6)
+    if (cmd == finishHealthy) {
+        finishSeparately();
+        return;
+    }
+    if (cmd == releaseHeld) {
+        resumeHeld();
+        return;
+    }
+    if (cmd == -6) {
+        if (wanted || finishing) {
+            message = "Delay is already active. Use Update Delay to change it.";
+            return;
+        }
         cmd = saved;
+    }
+    if (cmd >= reductionBase) {
+        const int from = (cmd - reductionBase) / 601;
+        const int to = (cmd - reductionBase) % 601;
+        if (from != wanted || to < 1 || to >= from) {
+            message = "Delay changed. Review it and confirm again.";
+            return;
+        }
+        cmd = to;
+    } else if (cmd > 0 && cmd <= 600 && cmd < wanted) {
+        message = "Confirm the shorter delay in the updated dock.";
+        return;
+    }
     if (cmd > 1000 && cmd <= 1600) {
+        if (wanted || finishing)
+            return;
         saved = cmd - 1000;
         std::ofstream(local / "seconds") << saved;
         return;
@@ -182,12 +243,19 @@ static void apply(int cmd) {
         return;
     }
     if (cmd == -2 && wanted) {
-        for (auto [p, o] : tracks()) {
-            std::lock_guard<std::mutex> guard(o->lock);
-            if (o->engine)
+        auto locks = lockTracks();
+        for (auto &[p, group] : outputs) {
+            if (group->parked || !group->attached)
+                continue;
+            if (stalledOutput(*group)) {
+                parkOutput(*group);
+                continue;
+            }
+            syncCut(*group);
+            for (auto *o : group->renditions())
                 o->engine->finish(false, true);
         }
-        finishing = true;
+        finishing = emergencyEnding = true;
         message = "Emergency return requested. Queued footage skipped.";
         return;
     }
@@ -229,15 +297,14 @@ static void apply(int cmd) {
         return;
     {
         // Lock in map order. No OBS, filesystem or network calls under these locks.
-        std::vector<std::unique_lock<std::mutex>> locks;
-        for (auto [p, o] : tracks())
-            locks.emplace_back(o->lock);
+        auto locks = lockTracks();
         size_t active = 0;
         for (auto [p, o] : tracks()) {
             auto e = o->engine.get();
             if (cmd > 0) {
                 if (!e || o->unexpected || !o->fresh() || e->mode == Mode::Fault ||
-                    e->mode == Mode::Returning || e->mode == Mode::Ready || e->mode == Mode::Finishing) {
+                    e->mode == Mode::Returning || (e->mode == Mode::Ready && !outputs.at(p)->parked) ||
+                    e->mode == Mode::Finishing) {
                     message = "Delay unchanged. Wait for healthy audio and video on every output.";
                     return;
                 }
@@ -246,66 +313,52 @@ static void apply(int cmd) {
                     return;
                 }
             }
-            if (e && e->mode != Mode::Live) {
+            if (e && e->mode != Mode::Live && !outputs.at(p)->parked) {
                 ++active;
             }
         }
-        if (cmd > 0 && !wanted) {
-            for (auto &[p, group] : outputs)
-                if (group->multitrack) {
-                    Tick limit = -1;
-                    for (auto *t : group->renditions())
-                        limit = std::max(limit, t->lastDts);
-                    for (auto *t : group->renditions())
-                        t->after = limit + 100000;
-                }
-        }
         if (cmd > 0) {
+            if (!wanted)
+                for (auto &[p, group] : outputs)
+                    syncCut(*group);
             saved = wanted = cmd;
-        } else
+        } else {
             finishing = true;
-        for (auto [p, o] : tracks()) {
-            if (!o->engine)
+            emergencyEnding = false;
+        }
+        for (auto &[p, group] : outputs) {
+            if (group->parked && cmd < 0)
                 continue;
-            if (cmd > 0)
-                o->engine->set(cmd);
-            else
-                o->engine->finish(active > 1, !o->engine->canDrain());
+            for (auto *o : group->renditions()) {
+                if (!o->engine)
+                    continue;
+                if (cmd > 0 && group->parked)
+                    o->engine->rearm(cmd);
+                else if (cmd > 0)
+                    o->engine->set(cmd);
+                else
+                    o->engine->finish(active > 1, !o->engine->canDrain());
+            }
+            group->parked = false;
         }
     }
     message.clear();
     if (cmd > 0)
         std::ofstream(local / "seconds") << saved;
 }
-static void coordinate() {
-    if (!finishing)
-        return;
-    std::vector<std::unique_lock<std::mutex>> locks;
-    for (auto [p, o] : tracks())
-        locks.emplace_back(o->lock);
-    for (auto [p, o] : tracks()) {
-        if (!o->engine)
-            continue;
-        auto m = o->engine->mode;
-        if (m == Mode::Finishing || m == Mode::Fault || m == Mode::Filling || m == Mode::Playing ||
-            m == Mode::Armed)
-            return;
-    }
-    for (auto &[p, group] : outputs)
-        if (group->multitrack && group->engine && group->engine->mode == Mode::Ready) {
-            Tick limit = -1;
-            for (auto *t : group->renditions())
-                limit = std::max(limit, t->lastDts);
-            for (auto *t : group->renditions())
-                t->after = limit + 100000;
-        }
-    for (auto [p, o] : tracks())
-        if (o->engine)
-            o->engine->release();
-}
 static void publish() {
     coordinate();
     advanceDemo();
+    bool allowSeparate = false, anyHeld = false, canRelease = false;
+    {
+        auto locks = lockTracks();
+        allowSeparate = mayFinishSeparately();
+        for (auto &[p, group] : outputs)
+            if (group->parked) {
+                anyHeld = true;
+                canRelease |= !stalledOutput(*group);
+            }
+    }
     std::ostringstream out;
     out << "{\"outputs\":[";
     bool first = true, allLive = true, late = false;
@@ -317,17 +370,36 @@ static void publish() {
             out << ",";
         first = false;
         auto e = o->engine.get();
+        const bool parked = outputs.at(p)->parked;
         bool fresh = o->fresh();
         bool warn = !e || o->unexpected || !fresh || reconnect || (e && e->mode == Mode::Fault);
-        const char *status = o->unexpected            ? "Track changed"
-                             : reconnect              ? "Reconnecting"
-                             : !e                     ? o->problem.c_str()
-                             : e->mode == Mode::Fault ? "Hold only"
-                             : !fresh ? (!o->lastVideo || !o->lastAudio ? "Waiting for A/V" : "Stale A/V")
-                             : e->pending() ? "Changing delay"
-                                            : label(e->mode);
-        if (e && e->mode != Mode::Live)
+        const int missing = o->missingAudio(Output::millis());
+        std::string status;
+        if (o->unexpected)
+            status = "Track changed";
+        else if (reconnect)
+            status = "Reconnecting";
+        else if (!e)
+            status = o->problem;
+        else if (e->mode == Mode::Fault)
+            status = "Hold only";
+        else if (missing == 0)
+            status = o->audioSeen[0] ? "Stale primary audio" : "Waiting for primary audio";
+        else if (missing > 0)
+            status = std::string(o->audioSeen[missing] ? "Stale audio track " : "Waiting for audio track ") +
+                     std::to_string(missing + 1);
+        else if (!fresh)
+            status = o->lastVideo ? "Stale A/V" : "Waiting for video";
+        else if (parked)
+            status = "Held on standby";
+        else if (e->recovering())
+            status = "Recovering delay";
+        else
+            status = e->pending() ? "Changing delay" : label(e->mode);
+        if (e && !parked && e->mode != Mode::Live)
             allLive = false;
+        if (e && fresh && e->mode == Mode::Playing && !e->pending() && e->delay() >= wanted * second)
+            o->late = false;
         if (e && e->mode == Mode::Playing) {
             youngest = std::min(youngest, e->delay());
             oldest = std::max(oldest, e->delay());
@@ -338,21 +410,23 @@ static void publish() {
             << "\",\"status\":\"" << status << "\",\"warning\":" << warn << ",\"fallback\":"
             << (o->fallback || (e && e->hasReel() && selected.overlay &&
                                 (wanted ? !e->usingOverlay() : saved != selected.overlay)))
-            << ",\"drain\":" << (e && e->canDrain()) << ",\"clock\":" << (e && e->hasClock())
-            << ",\"ms\":" << (e ? e->delay() / 1000 : 0)
+            << ",\"held\":" << parked << ",\"unprotected\":" << !e << ",\"drain\":" << (e && e->canDrain())
+            << ",\"clock\":" << (e && e->hasClock()) << ",\"ms\":" << (e ? e->delay() / 1000 : 0)
             << ",\"left\":" << (e ? (e->remaining() + 999999) / second : 0)
             << ",\"mb\":" << (e ? e->used / 1048576 : 0) << "}";
     }
     if (finishing && allLive) {
         wanted = 0;
-        finishing = false;
-        message = outputs.empty() ? "Delay cleared." : "Back live.";
+        finishing = emergencyEnding = false;
+        message = outputs.empty() ? "Delay cleared." : anyHeld ? "Check streams on standby." : "Back live.";
         for (auto [p, o] : tracks())
             o->late = false;
     }
     out << "],\"seconds\":" << saved << ",\"target\":" << wanted << ",\"finishing\":" << finishing
-        << ",\"late\":" << (wanted && late) << ",\"spread\":" << (std::max<Tick>(0, oldest - youngest) / 1000)
-        << ",\"message\":\"" << jsonText(message) << "\"";
+        << ",\"separate\":" << (allowSeparate && finishing) << ",\"held\":" << anyHeld
+        << ",\"canRelease\":" << (canRelease && !finishing && !wanted) << ",\"late\":" << (wanted && late)
+        << ",\"spread\":" << (std::max<Tick>(0, oldest - youngest) / 1000) << ",\"message\":\""
+        << jsonText(message) << "\"";
     mediaStatus(out);
     extraStatus(out);
     out << "}";
@@ -433,7 +507,7 @@ API const char *obs_module_name() {
     return "DelayShift";
 }
 API const char *obs_module_description() {
-    return "DelayShift 0.7.0 for OBS 33. Add or end stream delay while live.";
+    return "DelayShift 0.7.1 for OBS 33. Add or end stream delay while live.";
 }
 API const char *obs_module_author() {
     return "DelayShift";
@@ -442,7 +516,7 @@ using LogFunction = void (*)(int, const char *, ...);
 static LogFunction obsLog = nullptr;
 static bool failed(const char *step, const char *detail = "") {
     if (obsLog)
-        obsLog(100, "[DelayShift] 0.7.0 could not start. %s %s", step, detail);
+        obsLog(100, "[DelayShift] 0.7.1 could not start. %s %s", step, detail);
     return false;
 }
 API bool obs_module_load() {
@@ -464,7 +538,7 @@ API bool obs_module_load() {
     FRONT_SYMBOLS(UI)
     const auto version = obs_get_version();
     if (obsLog)
-        obsLog(300, "[DelayShift] 0.7.0 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
+        obsLog(300, "[DelayShift] 0.7.1 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
                version & 65535);
     if ((version >> 16) != (33u << 8))
         return failed("This build targets OBS Studio 33.0.x.");

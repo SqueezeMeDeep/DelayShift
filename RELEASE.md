@@ -1,39 +1,42 @@
-## DelayShift 0.7.0 beta for OBS Studio
+## DelayShift 0.7.1 beta for OBS Studio
 
-**Enhanced Broadcasting is not required.** DelayShift lets you add, change or end a **1–600 second stream delay** without disconnecting. Standard OBS streams work with a single output. Aitum is optional.
+Add, change or end a **1–600 second stream delay** without disconnecting. For a Fortnite match, set **120** and press **Start Delay**. Viewers see a countdown or your own highlights for two minutes, then delayed gameplay. Your OBS preview stays live. After the match, press **End Delay** and wait for **Live** before you stop streaming.
 
-[Download Windows setup](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.0/DelayShift-0.7.0-Setup-x64.exe) · [Windows ZIP for portable or manual installs](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.0/DelayShift-0.7.0-Windows-x64.zip)
+**Enhanced Broadcasting is not required.** A regular OBS stream works. Aitum is optional. For NVIDIA at 1080p60, use **NVIDIA NVENC H.264**. H.264 also supports 936p and 864p at 30 or 60 fps.
 
-### For tournament streams
+### [Download DelayShift for Windows](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.1/DelayShift-0.7.1-Setup-x64.exe)
 
-Set **180 seconds** and press **Start Delay** before a match. Viewers see your highlights or a built-in countdown while the delay builds. Your OBS preview stays live. When the match is over, **End Delay** lets viewers see the queued action through your click before jumping back to live. Wait for **Live** before stopping OBS.
+Most people only need **DelayShift-0.7.1-Setup-x64.exe**. You can skip the ZIP, checksum and source code files. This beta is unsigned. Only approve the installation if you trust the file you downloaded from this repository.
 
-### Four fixes
+### Install on Windows
 
-- A reconnect or reset stream clock can rebuild the affected delay from a new keyframe.
-- Ending a delay while a second destination reconnects or joins late preserves the healthy destination’s queued gameplay.
-- The dock distinguishes **Changing**, **Buffering** and **Delayed**, including when you shorten a delay.
-- If a clip is missing or doesn’t match a supported output, the built-in countdown takes over.
+[Follow the guide with a picture of the controls](https://github.com/SqueezeMeDeep/DelayShift#install) · [Portable OBS ZIP](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.1/DelayShift-0.7.1-Windows-x64.zip)
 
-### New controls
+**Already have DelayShift?** Close OBS, run the new installer, reopen OBS and refresh your existing panel. Look for **DelayShift 0.7.1** at the bottom. If it says **Disconnected**, repeat steps 5 and 6 using the existing row.
 
-- **Hold video** detects the OBS output size and frame rate. Check the suggested format if you use encoder rescaling, HEVC or multiple video tracks.
-- Preview up to **30 seconds** in your MP4 player. Set clip volume independently and choose an optional timer in one of four corners and four colors. These settings apply during import. Reimport for a different timer duration.
-- **Run offline test** exercises the delay engine with a sample clock, without broadcasting. **Preferences** saves four custom delay presets and offers optional GitHub update notifications.
-- **Emergency return to live** requires confirmation. It skips queued footage on every destination and can reveal your current game and mic at the next keyframe. Use normal **End Delay** to play through the queued action.
+1. **Check your OBS version.** Open OBS and click **Help → About**. Look for **33.0.x** (for example, **33.0.3**) on 64-bit Windows. Close OBS completely.
+2. **Run the installer.** Open your **Downloads** folder and double-click **DelayShift-0.7.1-Setup-x64.exe**. Windows asks for administrator permission to install the plugin.
+3. **Choose whether to install FFmpeg.** Click **No** to use the built-in countdown or if you already have FFmpeg. Click **Yes** if you want to play your own video and need FFmpeg. You can add it later.
+4. **Reopen OBS.** Go to **Settings → Advanced**. Find **Stream Delay**, uncheck **Enable**, then click **Apply** and **OK**.
+5. **Copy the link for the controls.** At the top of OBS, click **Tools → DelayShift - Copy dock URL**. This copies a private link. Keep it to yourself.
+6. **Add the panel.** Open **Docks → Custom Browser Docks…**. In an empty row, type `DelayShift` under **Dock Name**. Click the **URL** box next to it and press **Ctrl + V** to paste. Click **Apply**, then **Close**. Drag the new panel where you want it in OBS.
+7. **Test without going live.** Leave streaming off. Click the large number, press **Ctrl + A**, type **5**, then click **Run offline test**. In about 15 seconds, look for **Offline test passed**. This checks the delay using a sample clock on your PC.
 
-### Install or upgrade
+**Offline** and a gray **Start Delay** button are normal while you’re offline. [Try a test stream](https://github.com/SqueezeMeDeep/DelayShift#check-a-five-second-delay-on-a-test-stream) before your first match. To use a video, open **Hold video** while offline and click **Choose video…**. Short clips loop. [See video settings](https://github.com/SqueezeMeDeep/DelayShift#play-your-own-video).
 
-1. Close OBS Studio **33.0.x for Windows x64**. Run **DelayShift-0.7.0-Setup-x64.exe** and approve the administrator prompt. Setup offers FFmpeg through WinGet for custom clips. The built-in countdown works without FFmpeg. For portable OBS, extract the Windows ZIP and run **Portable-Only.cmd**.
-2. Turn off OBS’s built-in stream delay. Use SDR and 48 kHz stereo AAC. For NVIDIA at **1080p60**, choose **NVIDIA NVENC H.264**. H.264 also supports **1664×936** and **1536×864** at 30 or 60 fps.
-3. Use **Tools → DelayShift - Copy dock URL**. Paste it into **Docks → Custom Browser Docks**, name it **DelayShift** and click **Apply**. Keep this URL private. Upgrading from 0.6.x? Refresh your existing dock.
-4. Set **5 seconds** and run the offline test. To use your own video, open **Hold video** while offline, set your options and click **Choose video…**. Short clips loop. DelayShift uses up to the first ten minutes.
-5. Try a safe test stream and watch the receiving player. Verify every output before a tournament. A stream’s first frames, including after a reconnect, can go live before delay applies.
+### Six fixes in this release
+
+1. **End Delay keeps the end of the match.** Once delayed playback has started, pressing End while a dropped frame is being handled plays through the queue. Ending during the first countdown still cancels it.
+2. **A stalled stream no longer has to hold up the others.** During End Delay, choose **Finish healthy streams…** to let working destinations finish. Confirming discards the stalled queues and keeps those streams on standby. You decide when to bring them back.
+3. **The Start hotkey can’t accidentally shorten an active delay.** Editing the number keeps the current delay in place. Shortening it requires **Update Delay** and confirmation.
+4. **Clip audio plays in order.** Corrected a timing error that could repeat or skip small pieces of audio in a custom video.
+5. **Each audio track gets checked.** A working second track can no longer hide a missing main track. The panel identifies which track needs attention.
+6. **DelayShift retries a stream when its format becomes supported.** If a destination has no delay protection, the panel warns **May be live**. Check every destination after a reconnect.
 
 ### Testing and limits
 
-In a simulated two-minute delay with a reconnecting destination, the healthy stream played through the click and returned to live after 122.5 seconds. The previous build returned in 0.5 seconds and skipped the queue. Timing varies with keyframes and player latency.
+**Before a tournament**, use a scene and microphone that are safe to broadcast. First frames and reconnects can reach viewers live before DelayShift takes over. Wait for **Delayed** on every destination. Stopping the stream early discards queued footage.
 
-This is an unsigned Windows beta. Testing used simulated OBS outputs, decoded media, browser controls and local installer file operations. A real Windows install, WinGet, hardware encoding and live Twitch delivery still need validation. Enhanced Broadcasting and multiple destinations remain experimental.
+Automated tests covered 3,204 simulated End Delay clicks during frame gaps, custom clip audio, reconnects, multiple destinations, all 19 countdown formats, the browser controls and installer file operations. A Windows installation, hardware NVENC and live Twitch delivery still need testing. Enhanced Broadcasting and multiple destinations remain experimental.
 
-[Full guide and troubleshooting](https://github.com/SqueezeMeDeep/DelayShift#install) · [Report an issue](https://github.com/SqueezeMeDeep/DelayShift/issues)
+[Troubleshooting](https://github.com/SqueezeMeDeep/DelayShift#troubleshooting) · [Report a problem](https://github.com/SqueezeMeDeep/DelayShift/issues)

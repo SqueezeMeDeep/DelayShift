@@ -1,25 +1,32 @@
-DelayShift 0.7.0 beta  |  OBS Studio 33.0.x  |  Windows x64
+DelayShift 0.7.1 beta  |  OBS Studio 33.0.x  |  Windows 64-bit
 
-Enhanced Broadcasting is not required. For a standard NVIDIA stream use
-NVIDIA NVENC H.264. 1080p, 936p and 864p work at 30 or 60 fps.
+For the guide with a picture, open
+https://github.com/SqueezeMeDeep/DelayShift#install
 
-1. Close OBS. Extract this entire Windows ZIP.
-2. Right-click Install-OBS33.cmd and choose Run as administrator.
-   For portable OBS, run Portable-Only.cmd instead.
-   The separate Setup EXE on GitHub offers optional FFmpeg installation.
-3. Disable OBS's built-in stream delay. Use SDR and stereo 48 kHz AAC.
-4. Tools > DelayShift - Copy dock URL. Paste the private URL under
-   Docks > Custom Browser Docks. Refresh an existing dock after upgrading.
-5. Try 5 seconds and Run offline test. Then use a safe test destination
-   and watch the receiving player. Initial or reconnecting frames can be live.
+1. In OBS, check Help > About for version 33.0.x. Close OBS completely.
+2. Right-click the Windows ZIP, click Extract All and open the new folder.
+3. Choose ONE installer in the extracted folder.
+   Standard OBS - Right-click Install-OBS33.cmd. Click Run as administrator.
+   Portable OBS - Double-click Portable-Only.cmd. Paste the path to the OBS
+   folder containing bin, then press Enter.
+4. Open OBS. Click Settings > Advanced, find Stream Delay, uncheck Enable,
+   then click Apply and OK.
+5. Click Tools > DelayShift - Copy dock URL. Keep this link private.
+6. Click Docks > Custom Browser Docks. Type DelayShift in an empty Dock Name
+   box. Click the URL box next to it, press Ctrl + V, then Apply and Close.
+   Upgrading? Refresh your existing panel and check for version 0.7.1.
+7. Stay offline. Select the big number, type 5 and click Run offline test.
+   Look for Offline test passed in about 15 seconds. Start Delay stays gray
+   until you stream.
 
-Hold video lets you choose an optional countdown overlay and clip volume
-before importing. Install FFmpeg for clips and restart OBS. Preview opens
-up to 30 seconds in your player. Close it before you stream.
-Preferences saves four presets and offers opt-in update notifications.
+Enhanced Broadcasting is not required. For NVIDIA at 1080p60 use NVENC H.264.
+Use SDR and 48 kHz stereo AAC. The built-in countdown works right away.
+To play a video, install FFmpeg, restart OBS and open Hold video while offline.
+The setup EXE on GitHub offers to install FFmpeg.
 
-End Delay plays through queued gameplay on healthy delayed feeds. Wait for
-Live before stopping OBS. Emergency return discards all remaining footage.
+Test with a safe scene. Check the receiving player. Your OBS preview stays
+live. First frames and reconnects may go live. Wait for Delayed on every
+stream before gameplay. Press End Delay and wait for Live before stopping
+OBS. Emergency return skips queued footage.
 
-Unsigned beta. See README.md for setup, limitations and removal.
-https://github.com/SqueezeMeDeep/DelayShift
+This Windows beta is unsigned. See README.md for help and removal.

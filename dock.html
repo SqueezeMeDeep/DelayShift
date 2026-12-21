@@ -112,6 +112,8 @@ dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
  <div class="buttons"><button id="apply" disabled>Start Delay</button><button id="end" disabled>End Delay</button></div>
  <button id="test" class="compact" hidden>Run offline test</button>
  <p id="demoNote" hidden>Test a sample clock locally with OBS streaming off.</p>
+ <button id="separate" class="compact" hidden>Finish healthy streams…</button>
+ <button id="releaseHeld" class="compact" hidden>Return recovered streams to live…</button>
  <button id="emergency" class="compact" hidden>Emergency return to live…</button>
 </section>
 <div id="offline" hidden aria-live="polite"></div>
@@ -195,7 +197,7 @@ dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
  </div>
 </details>
 <div class="update" id="newVersion" hidden><a target="_blank" rel="noreferrer noopener" href="https://github.com/SqueezeMeDeep/DelayShift/releases"></a></div>
-<footer><span>DelayShift 0.7.0 · Beta</span><span>OBS 33.0.x</span></footer>
+<footer><span>DelayShift 0.7.1 · Beta</span><span>OBS 33.0.x</span></footer>
 </main>
 <script>
 'use strict';
@@ -216,7 +218,8 @@ function value(n,edit=false){
  for(const b of presets)b.setAttribute('aria-pressed',Number(b.dataset.sec)===n);
  if(edit){
   dirty=true;clearTimeout(saveTimer);
-  if(valid()&&online)saveTimer=setTimeout(()=>post('/save/'+n),320);
+  if(valid()&&online&&!state?.target&&!state?.finishing)
+   saveTimer=setTimeout(()=>{if(!state?.target&&!state?.finishing)post('/save/'+n)},320);
  }
  buttons();
 }
@@ -236,6 +239,9 @@ function buttons(){
  $('demoNote').hidden=$('test').hidden||!!s.demo;
  $('emergency').hidden=!s.target||!feeds.length||!online;
  $('emergency').disabled=waiting;
+ $('separate').hidden=!online||!s.separate;
+ $('releaseHeld').hidden=!online||!s.canRelease;
+ $('separate').disabled=$('releaseHeld').disabled=waiting;
  $('timerHelp').textContent=valid()?'Rendered for '+time(seconds())+'. Reimport for a different duration.':'Select 1 to 600 seconds first.';
  $('minus').disabled=seconds()<=1;$('plus').disabled=seconds()>=600;
 }
@@ -260,9 +266,10 @@ function render(s){
  else if(s.demo)status('Offline test','good');
  else if(!n)status('Offline');
  else if(s.finishing)status('Ending','good');
+ else if(s.held)status(tracks.some(f=>f.status==='Live')?'Live + standby':'On standby','warn');
  else if(s.target){
   const changing=tracks.some(f=>f.status==='Changing delay');
-  const buffering=tracks.some(f=>['Adding delay','Awaiting keyframe'].includes(f.status));
+  const buffering=tracks.some(f=>['Adding delay','Awaiting keyframe','Recovering delay'].includes(f.status));
   const settled=tracks.every(f=>f.status==='Delayed'&&f.ms>=s.target*1000);
   status(changing?'Changing':buffering?'Buffering':settled?'Delayed':'Checking',settled?'good':'');
  }
@@ -279,10 +286,14 @@ function render(s){
   $('offline').textContent='Test · '+s.demoState+' · Input '+time(t)+' · Viewer '+seen;
  }
  $('fallback').hidden=!(tracks.some(f=>f.fallback)||(s.overlay&&s.overlay!==(s.target||seconds())));
- const w=s.target&&s.finishing&&bad?'Waiting for recovery. Emergency return skips remaining footage.':
-  s.target&&!s.finishing&&tracks.some(f=>!f.drain)?'End Delay cancels incomplete buffers. Delayed feeds will play through.':'';
+ const w=tracks.some(f=>f.unprotected)?'An output has no delay protection and may be live. Keep your scene and microphone safe. Check Outputs below.':
+  s.held?'Some streams are on standby. When they recover, start a new delay or confirm a return to live.':
+  s.separate?'A stream has stalled. Wait for it to recover or finish the healthy streams separately.':
+  s.target&&s.finishing&&bad?'Waiting for recovery. Emergency return skips remaining footage.':
+  s.target&&!s.finishing&&tracks.some(f=>!f.drain)?'End Delay cancels an initial fill. Established delays play through.':
+  tracks.some(f=>f.status==='Recovering delay')?'Recovering from a frame gap. End Delay will play through the queue.':'';
  $('warning').hidden=!w;$('warning').textContent=w;
- if($('confirmBox').open&&(confirmTarget!==s.target||s.finishing!==confirmEnding))$('confirmBox').close();
+ if($('confirmBox').open&&(confirmTarget!==s.target||s.finishing!==confirmEnding||!confirmAllowed()))$('confirmBox').close();
  const msg=s.late?'Output attached late. Its first frames may have gone live.':s.message||
   (bad?'Check the format and status of each output below.':s.spread>500?'Outputs differ by more than half a second.':
   !n?'Start streaming in OBS to enable delay.':s.finishing?'Waiting for the queued footage to play through.':'');
@@ -298,7 +309,7 @@ function render(s){
  $('import').hidden=!!(n||s.target||s.preparing);
  $('reset').hidden=!s.custom;$('cancel').hidden=!s.canCancel;
  $('locked').hidden=!(n||s.target);
- $('count').textContent=!n?'No stream':(enhanced?'Enhanced · ':'')+tracks.filter(f=>!f.warning).length+' of '+n+' ready';
+ $('count').textContent=!n?'No stream':(enhanced?'Enhanced · ':'')+tracks.filter(f=>!f.warning&&!f.held).length+' of '+n+' ready';
  const rows=tracks.map(f=>{
   const row=document.createElement('div');row.className='row';
   const label=document.createElement('span'),info=document.createElement('span');
@@ -306,12 +317,13 @@ function render(s){
   const sub=document.createElement('small');
   sub.textContent=f.format?f.format.replace('x','×').replace('-',' · ')+' fps · '+f.codec:'';
   label.append(document.createElement('br'),sub);
-  info.textContent=f.status+(f.ms?' · '+(f.ms/1000).toFixed(1)+'s':'');
-  info.className=f.warning?'warn':'good';row.append(label,info);return row;
+  const flag=f.unprotected?'May be live · ':f.held&&f.status!=='Held on standby'?'On standby · ':'';
+  info.textContent=flag+f.status+(f.ms?' · '+(f.ms/1000).toFixed(1)+'s':'');
+  info.className=f.warning||f.held?'warn':'good';row.append(label,info);return row;
  });
  $('tracks').replaceChildren(...rows);
  $('memory').textContent=n?tracks.reduce((v,f)=>v+f.mb,0)+' MiB queued across all tracks':'Start a supported RTMP stream to see its status.';
- if(bad)$('outputs').open=true;
+ if(bad||s.held)$('outputs').open=true;
  buttons();
 }
 function disconnected(){
@@ -351,7 +363,11 @@ $('apply').onclick=()=>{
  if(!valid())return;
  clearTimeout(saveTimer);
  const n=seconds();
- if(state.target>n)ask('Shorten delay?','Reducing the delay skips queued gameplay.','Reduce to '+time(n),()=>post('/delay/'+n));
+ if(state.target>n){
+  const from=state.target;
+  ask('Shorten delay?','Reducing the delay skips queued gameplay.','Reduce to '+time(n),
+      ()=>post('/reduce/'+from+'/'+n),()=>true,()=>{dirty=false;value(state.target)});
+ }
  else post('/delay/'+n);
 };
 $('end').onclick=()=>post('/end');
@@ -365,17 +381,21 @@ $('audio').onchange=()=>{$('loudness').hidden=!$('audio').checked};
 $('volume').oninput=()=>{$('percent').textContent=$('volume').value+'%'};
 $('preview').onclick=()=>post('/preview');
 $('test').onclick=()=>post(state.demo?'/end':'/test/'+seconds());
-$('emergency').onclick=()=>ask('Jump to live now?','All destinations will skip queued footage. Viewers may see your current game and hear your microphone at the next keyframe.','Skip footage and go live',()=>post('/emergency/confirm'));
+$('separate').onclick=()=>ask('Finish healthy streams?','Healthy streams play through. Stalled streams lose their queues and stay on standby until you release them or start a new delay.','Finish healthy streams',()=>post('/finish-ready/confirm'),()=>!!state.separate);
+$('releaseHeld').onclick=()=>ask('Return recovered streams to live?','Viewers on recovered streams will see your current game and hear your microphone at the next keyframe.','Return to live',()=>post('/release-held/confirm'),()=>!!state.canRelease);
+$('emergency').onclick=()=>ask('Jump to live now?','This skips queued footage. Healthy streams can show your current game and microphone at the next keyframe. Stalled streams stay on standby.','Skip footage and go live',()=>post('/emergency/confirm'));
 $('cancel').onclick=()=>post('/cancel');
 $('reset').onclick=()=>ask('Remove this clip?','Your original file stays on this PC.','Use countdown',()=>post('/reset'));
 function chosen(){return +$('profile').value||state?.detected||0}
-let confirmTarget,confirmEnding;
-function ask(title,detail,label,action){
+let confirmTarget,confirmEnding,confirmAllowed=()=>true;
+function ask(title,detail,label,action,allowed=()=>true,cancel=()=>{}){
+ confirmAllowed=allowed;
  confirmTarget=state.target;confirmEnding=state.finishing;
  $('confirmTitle').textContent=title;$('confirmText').textContent=detail;
- $('keep').onclick=()=>$('confirmBox').close();
+ $('confirmBox').oncancel=cancel;
+ $('keep').onclick=()=>{cancel();$('confirmBox').close()};
  $('discard').textContent=label;
- $('discard').onclick=()=>{$('confirmBox').close();if(online&&state.target===confirmTarget)action()};
+ $('discard').onclick=()=>{$('confirmBox').close();if(online&&state.target===confirmTarget&&state.finishing===confirmEnding&&allowed())action()};
  $('confirmBox').showModal();
 }
 const inputs=[...$('quick').querySelectorAll('input')];
@@ -397,7 +417,7 @@ $('quick').onsubmit=e=>{
 function displayVersion(v){
  const ok=typeof v==='string'&&/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
  const rank=x=>x.slice(1).split('.').reduce((a,b)=>a*10000+Number(b),0);
- const newer=ok&&rank(v)>rank('v0.7.0');
+ const newer=ok&&rank(v)>rank('v0.7.1');
  $('newVersion').hidden=!newer;
  if(newer)$('newVersion').querySelector('a').textContent='DelayShift '+v+' available · View release';
  return newer;

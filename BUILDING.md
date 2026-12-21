@@ -21,17 +21,19 @@ The countdown generator skips existing complete files. Remove the generated `med
 
 The suite builds native Linux harnesses, substitutes OBS and platform calls, and exercises the actual C++ queue and packet callback. FFmpeg decodes output samples and compares the 360-frame transition test against a reference. The dock test uses Playwright with a simulated local service. To run it inside the suite, point `CHROMIUM` at a Chromium executable. Optionally run `python3 tests/startup.py /path/to/OBS/bin/64bit` to check the exports of a local OBS 33.0.3 release.
 
+`tests/regressions.py` combines the OBS stubs with `tests/destinations.cpp` for missing audio tracks, output retries, stalled destinations and confirmation checks. `tests/timing.cpp` verifies prepared AAC packet order and 3,204 End Delay clicks at different points in recovery from a frame gap. These tests run in the suite.
+
 ## Release checks
 
 - Extract the Windows ZIP from `dist` on a clean Windows x64 machine. Run the standard installer and verify the two Tools entries. Check a portable installation separately.
 - Stream a safe clock and audio signal to a test destination. Confirm five seconds, increase to 30 seconds, reduce to 10 and end. Compare the receiving player with the OBS preview, allowing for player latency.
 - Import a short clip with and without audio, check the loop, restart OBS and check the selection. Cancel a replacement import. Restore the countdown. Try a missing file and an unsupported preset.
 - Verify each Enhanced quality separately. Check A/V sync, VOD audio, reconnection and memory under load. Treat any unexpected live frames as a reason to stop testing with private material.
-- Publish the Windows ZIP, SHA-256 checksum and release notes together. The manual GitHub Actions workflow builds and tests first. Its publish option is off by default.
+- Publish the setup EXE, Windows ZIP, both SHA-256 checksums and release notes together. The manual GitHub Actions workflow builds and tests first. Its publish option is off by default.
 
 ## Implementation
 
-`src/plugin.cpp` discovers service outputs, coordinates changes and registers two hotkeys. `bridge.hpp` wraps the OBS 33 packet callback and encoder metadata. `engine.hpp` buffers encoded pictures and AAC access units, waits for decodable cuts and checks packet age. `media.hpp` builds FFmpeg arguments and validates prepared files. `video.hpp` owns the Windows file dialog, cancellable conversion and local cache. `control.hpp` serves the private loopback dock.
+`src/plugin.cpp` discovers service outputs, coordinates changes and registers two hotkeys. `src/return.hpp` coordinates grouped and separate returns to live. `bridge.hpp` wraps the OBS 33 packet callback and encoder metadata. `engine.hpp` buffers encoded pictures and AAC access units, waits for decodable cuts and checks packet age. `media.hpp` builds FFmpeg arguments and validates prepared files. `video.hpp` owns the Windows file dialog, cancellable conversion and local cache. `control.hpp` serves the private loopback dock.
 
 The regression cases in `tests/group.py` compare a 120-second queued feed against its source clock with a healthy, reconnecting and newly joined peer. `tests/edits.py` exercises FFmpeg looping, the timer, gain and the local preview. `tests/installer.cpp` tests filesystem staging and rollback in a disposable directory. Run it only in a fresh temporary folder, as the suite does. Windows UAC, the actual installer, WinGet, OBS and service delivery need a separate Windows test.
 

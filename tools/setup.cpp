@@ -23,7 +23,7 @@ static const Member members[] = {
 #include "payload.inc"
 };
 static int alert(const std::wstring &text, UINT opts = MB_OK | MB_ICONINFORMATION) {
-    return MessageBoxW(nullptr, text.c_str(), L"DelayShift 0.7.0 beta  |  OBS Studio 33.0.x",
+    return MessageBoxW(nullptr, text.c_str(), L"DelayShift 0.7.1 beta  |  OBS Studio 33.0.x",
                        opts | MB_SETFOREGROUND);
 }
 static bool busy() {

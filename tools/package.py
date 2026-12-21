@@ -7,16 +7,17 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=root/'dist'
 dist.mkdir(exist_ok=True)
-name='DelayShift-0.7.0'
+name='DelayShift-0.7.1'
 source=[
-    'README.md','RELEASE.md','BUILDING.md','START-HERE.txt','LICENSE',
+    'README.md','DelayShift-Dock.png','RELEASE.md','BUILDING.md','START-HERE.txt','LICENSE',
     '.gitignore','.gitattributes','.clang-format','.github/workflows/release.yml',
     'Install-OBS33.cmd','Portable-Only.cmd','dock.html',
     'src/bridge.hpp','src/commands.hpp','src/control.hpp','src/engine.hpp',
     'src/formats.inc','src/media.hpp','src/obs.hpp','src/plugin.cpp',
     'src/import.hpp','src/operations.hpp','tests/edits.py','tests/installer.cpp',
     'tools/setup.cpp','tools/setup.rc','tools/setup.manifest','tools/install.hpp','tools/installer.py',
-    'src/reel.hpp','src/video.hpp',
+    'src/return.hpp','src/reel.hpp','src/video.hpp',
+    'tests/regressions.py','tests/timing.cpp','tests/destinations.cpp',
     'tests/cache.cpp','tests/countdown.cpp','tests/dock.py','tests/enhanced.py',
     'tests/group.py','tests/media.py','tests/reliability.cpp','tests/run.sh',
     'tests/startup.py','tests/suite.sh','tests/test.cpp',

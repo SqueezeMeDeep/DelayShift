@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=root/'dist'
 dist.mkdir(exist_ok=True)
-name='DelayShift-0.7.1'
+name='DelayShift-0.7.2'
 source=[
     'README.md','DelayShift-Dock.png','RELEASE.md','BUILDING.md','START-HERE.txt','LICENSE',
     '.gitignore','.gitattributes','.clang-format','.github/workflows/release.yml',
@@ -31,8 +31,8 @@ installer=(root/'Install-OBS33.cmd').read_text()
 installed=re.search(r'for %%F in \(([^)]+)\) do',installer)
 assert installed and sorted(installed[1].split())==sorted(keys)
 dock=(root/'dock.html').read_text()
-dock=dock.split('<select id="profile">')[1].split('</select>')[0]
-assert set(map(int,re.findall(r'<option [^>]*value="(\d+)"',dock)))==set(range(0,len(keys)+1))|{101,102}
+assert '<select id="profile">' not in dock and "id=\"auto\"" in dock and "'/prepare/'" in dock
+source += ['src/detection.hpp','src/adapt.hpp','src/background.hpp','src/variants.hpp','tests/automatic.py']
 
 def package(windows):
     folder=name+('-Windows-x64' if windows else '-Source')

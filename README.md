@@ -2,20 +2,20 @@
 
 Add **1 to 600 seconds of delay** without stopping your stream. For example, go live and chat, turn on a two-minute delay for a Fortnite match, then let viewers see the end of the game before you go back to live. While the delay builds, viewers see a countdown or [your own video](#play-your-own-video).
 
-**Windows 64-bit · OBS Studio 33.0.x · 0.7.2 beta**
+**Windows 64-bit · OBS Studio 33.0.x · 0.7.3 beta**
 
 **Enhanced Broadcasting is not required.** A regular OBS stream works. Aitum is optional.
 
 ## Install
 
-### [Download DelayShift for Windows](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Setup-x64.exe)
+### [Download DelayShift for Windows](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.3/DelayShift-0.7.3-Setup-x64.exe)
 
-Most people only need **DelayShift-0.7.2-Setup-x64.exe**. You can skip the ZIP, checksum and source code files. This beta is unsigned. Only approve installation if you trust the source of the file.
+Most people only need **DelayShift-0.7.3-Setup-x64.exe**. You can skip the ZIP, checksum and source code files. This beta is unsigned. Only approve installation if you trust the source of the file.
 
-**Already have DelayShift?** Close OBS, run the new installer, reopen OBS and refresh your existing panel. Look for **DelayShift 0.7.2** at the bottom. If it says **Disconnected**, repeat steps 5 and 6 using the existing row.
+**Already have DelayShift?** Close OBS, run the new installer, reopen OBS and refresh your existing panel. Look for **DelayShift 0.7.3** at the bottom. If it says **Disconnected**, repeat steps 5 and 6 using the existing row.
 
 1. **Check your OBS version.** Open OBS and click **Help → About**. Look for **33.0.x** (for example, **33.0.3**) on 64-bit Windows. Close OBS completely.
-2. **Run the installer.** Open your **Downloads** folder and double-click **DelayShift-0.7.2-Setup-x64.exe**. Windows asks for administrator permission to install the plugin.
+2. **Run the installer.** Open your **Downloads** folder and double-click **DelayShift-0.7.3-Setup-x64.exe**. Windows asks for administrator permission to install the plugin.
 3. **Choose whether to install FFmpeg.** Click **No** to use the built-in countdown or if you already have FFmpeg. Click **Yes** if you want to play your own video and need FFmpeg. You can add it later.
 4. **Reopen OBS.** Go to **Settings → Advanced**. Find **Stream Delay**, uncheck **Enable**, then click **Apply** and **OK**.
 5. **Copy the link for the controls.** At the top of OBS, click **Tools → DelayShift - Copy dock URL**. This copies a private link. Keep it to yourself.
@@ -29,7 +29,7 @@ Most people only need **DelayShift-0.7.2-Setup-x64.exe**. You can skip the ZIP, 
 <details>
 <summary>Using portable OBS or installing manually?</summary>
 
-Download the [Windows ZIP](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Windows-x64.zip), right-click it, select **Extract All** and open the extracted folder. Close OBS first.
+Download the [Windows ZIP](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.3/DelayShift-0.7.3-Windows-x64.zip), right-click it, select **Extract All** and open the extracted folder. Close OBS first.
 
 - **Portable OBS** — Double-click **Portable-Only.cmd**. Paste the path to the OBS folder containing `bin\64bit\obs64.exe` and press **Enter**.
 - **Standard OBS** — Right-click **Install-OBS33.cmd** and choose **Run as administrator**.
@@ -38,7 +38,7 @@ Continue at step 4. Opening `dock.html` directly leaves the controls disconnecte
 
 </details>
 
-[Try your first test stream](#check-a-five-second-delay-on-a-test-stream) · [Add your video](#play-your-own-video) · [Get help](#troubleshooting) · [What changed in 0.7.2](RELEASE.md)
+[Try your first test stream](#check-a-five-second-delay-on-a-test-stream) · [Add your video](#play-your-own-video) · [Get help](#troubleshooting) · [What changed in 0.7.3](RELEASE.md)
 
 ## What viewers see
 
@@ -61,7 +61,8 @@ Imagine you're chatting before a match and want a two-minute delay for gameplay.
 - **Finish healthy streams…** appears during End Delay if a separate destination stalls. Wait for it to reconnect, or confirm to let the healthy streams finish. This discards the stalled streams’ queues and holds those streams on silent standby while attached.
 - **Return recovered streams to live…** asks for confirmation before showing your current gameplay and microphone on recovered streams. You can also start a new delay once all streams are ready.
 - **Emergency return to live…** skips queued footage after confirmation. Healthy streams can show your current game and microphone at their next keyframe. Stalled streams stay on standby. An output marked **May be live** has no delay protection.
-- **Preferences** saves four quick delays (1–600 seconds) in this browser dock. Defaults are 30, 60, 120 and 180 seconds. The optional update check reads public GitHub releases, including betas, without installing anything.
+- **Preferences** saves four quick delays (1–600 seconds) in this browser dock. Defaults are 30, 60, 120 and 180 seconds. Enable **Notify me about new releases** here to check GitHub when the dock opens and at most once every 24 hours. Checks include betas and wait while OBS streams, records, prepares video or runs a delay or test.
+- **Check for updates** works even when notifications are off. Dismiss a notice to skip just that release. Select **Download** to get the Windows installer, then close OBS before running it. Nothing installs automatically.
 
 ## Stream settings
 

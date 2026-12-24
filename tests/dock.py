@@ -191,19 +191,73 @@ with sync_playwright() as p:
     page.get_by_text('Save presets',exact=True).click()
     assert page.locator('[data-sec="95"]').count()==1
     calls=[]
+    def build(version,**opts):
+        asset=dict(name=f'DelayShift-{version}-Setup-x64.exe',state='uploaded',size=42,
+                   browser_download_url='https://invalid.example/other.exe')
+        return dict(dict(tag_name='v'+version,draft=False,assets=[asset]),**opts)
+    feed=[build('0.7.4'),build('0.7.10',prerelease=True),build('0.7.3'),build('0.9.0',draft=True),
+          build('1.5.0',assets=[]),build('0.8.0',assets=[dict(name='DelayShift-0.8.0-Setup-x64.exe',size=1,state='open')]),
+          build('9.9.9/../../elsewhere'),build('3.5.0',assets=[dict(name='tool.exe',state='uploaded',size=1)])]
     def release(req):
         calls.append(req.request.headers)
-        req.fulfill(json=[{'tag_name':'v0.8.0','draft':False}],headers={'Access-Control-Allow-Origin':'*'})
+        if not feed:return req.abort()
+        req.fulfill(json=feed,headers={'Access-Control-Allow-Origin':'*'})
     page.route('https://api.github.com/**',release)
-    assert not calls
+    assert not calls and not loc('updates').is_checked()
+    render(onAir=1)
     loc('updates').check()
+    assert not calls and loc('newVersion').is_hidden()
+    render(onAir=0,preparing=1)
+    assert not calls and loc('newVersion').is_hidden()
+    render(preparing=0,adapting=0)
     loc('newVersion').wait_for(state='visible')
-    assert 'v0.8.0' in loc('newVersion').inner_text() and 'x-delayshift' not in calls[0]
-    assert 'referer' not in calls[0]
+    assert len(calls)==1 and 'v0.7.10' in loc('newVersion').inner_text()
+    assert loc('download').get_attribute('href')=='https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.10/DelayShift-0.7.10-Setup-x64.exe'
+    assert not set(calls[0]) & {'x-delayshift','authorization','cookie','referer'}
     check('preferences')
+    render(outputs=[track])
+    assert loc('newVersion').is_hidden()
+    render(outputs=[],onAir=1)
+    assert loc('newVersion').is_hidden()
+    render(onAir=0)
+    assert loc('newVersion').is_visible()
     page.reload()
     loc('newVersion').wait_for(state='visible')
     assert len(calls)==1 and page.locator('[data-sec="95"]').count()==1
+    loc('hideUpdate').click()
+    page.reload()
+    page.locator('#prefs summary').click()
+    assert loc('updates').is_checked() and loc('newVersion').is_hidden() and len(calls)==1
+    loc('check').click()
+    loc('manualDownload').wait_for(state='visible')
+    assert len(calls)==2 and loc('newVersion').is_hidden()
+    feed[:]=[build('0.8.0',prerelease=True)]
+    loc('check').click()
+    loc('newVersion').wait_for(state='visible')
+    assert 'v0.8.0' in loc('newVersion').inner_text()
+    loc('updates').uncheck()
+    assert loc('newVersion').is_hidden()
+    feed[:]=[build('0.7.3'),build('0.7.2')]
+    loc('check').click()
+    page.get_by_text('Up to date.',exact=True).wait_for()
+    assert loc('manualDownload').is_hidden()
+    feed.clear()
+    loc('check').click()
+    page.get_by_text('Could not check GitHub. Try again later.',exact=True).wait_for()
+    assert loc('check').is_enabled() and loc('test').is_enabled()
+    feed[:]=[build('0.8.1')]
+    loc('check').click()
+    loc('manualDownload').wait_for(state='visible')
+    assert '0.8.1' in loc('manualDownload').inner_text() and not loc('updates').is_checked()
+    page.evaluate("localStorage.setItem('ds7.installerCheck',JSON.stringify({time:Date.now()-86400001,version:'v0.8.1'}))")
+    page.reload()
+    page.locator('#prefs summary').click()
+    assert len(calls)==6
+    feed[:]=[build('1.0.0')]
+    loc('updates').check()
+    loc('download').filter(has_text='Download DelayShift v1.0.0 for Windows').wait_for()
+    assert len(calls)==7
+    print('PASS updates: highest installer, beta, private headers, active streams, recording, 24 h cache, dismissal, retry')
     page.goto((root/'dock.html').as_uri())
     assert loc('apply').is_disabled() and loc('choose').is_disabled()
     assert not errors,errors

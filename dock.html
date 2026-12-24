@@ -93,7 +93,12 @@ dialog::backdrop{background:#000b}
 dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
 #demoNote{margin-top:6px}
 #volumeLabel,#colors,#timerHelp{margin-top:8px}
-#updateLine{font-size:12px}
+#updateLine,#manualDownload{font-size:12px}
+#manualDownload,#download{overflow-wrap:anywhere;font-weight:600;text-underline-offset:3px}
+#hideUpdate{padding:0;width:28px;min-height:28px;background:transparent;color:var(--muted);font-size:17px;border:0}
+#newVersion p{margin:5px 0 2px}
+#newVersion{border-left:3px solid var(--accent);padding:8px 12px 10px}
+#newVersion .row{margin-bottom:4px}
 </style>
 </head>
 <body>
@@ -176,13 +181,18 @@ dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
  </div><button class="compact" type="submit">Save presets</button></form>
  <p id="presetSaved" role="status"></p>
  <label class="inline"><input id="updates" type="checkbox">Notify me about new releases</label>
- <p>Checks public GitHub releases once a day while this dock is open. Includes betas.</p>
+ <p>Checks GitHub once a day when OBS is idle. Includes betas. Downloads only when you click.</p>
  <button id="check" class="compact">Check for updates</button>
  <p id="updateLine" role="status"></p>
+ <a id="manualDownload" target="_blank" rel="noreferrer noopener" hidden></a>
  </div>
 </details>
-<div class="update" id="newVersion" hidden><a target="_blank" rel="noreferrer noopener" href="https://github.com/SqueezeMeDeep/DelayShift/releases"></a></div>
-<footer><span>DelayShift 0.7.2 · Beta</span><span>OBS 33.0.x</span></footer>
+<div class="update" id="newVersion" hidden>
+ <div class="row"><strong>Update available</strong><button id="hideUpdate" aria-label="Dismiss this version" title="Dismiss this version">×</button></div>
+ <a id="download" target="_blank" rel="noreferrer noopener"></a>
+ <p>Close OBS before installing.</p>
+</div>
+<footer><span>DelayShift 0.7.3 · Beta</span><span>OBS 33.0.x</span></footer>
 </main>
 <script>
 'use strict';
@@ -328,9 +338,10 @@ function render(s){
  $('memory').textContent=n?tracks.reduce((v,f)=>v+f.mb,0)+' MiB queued across all tracks':'Start a supported RTMP stream to see its status.';
  if(bad||s.held)$('outputs').open=true;
  buttons();
+ refreshUpdates();
 }
 function disconnected(){
- online=false;$('confirmBox').close();buttons();status('Disconnected','warn');
+ online=false;displayUpdate();$('confirmBox').close();buttons();status('Disconnected','warn');
  notice('Open OBS and use Tools → DelayShift - Copy dock URL to reconnect.',true);
 }
 async function api(path,method){
@@ -417,36 +428,105 @@ $('quick').onsubmit=e=>{
  e.preventDefault();const arr=inputs.map(i=>i.valueAsNumber);showPresets(arr);
  $('presetSaved').textContent=storeLocal('quick',arr)?'Saved in this dock.':'Applied for this session.';
 };
-function displayVersion(v){
- const ok=typeof v==='string'&&/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
- const rank=x=>x.slice(1).split('.').reduce((a,b)=>a*10000+Number(b),0);
- const newer=ok&&rank(v)>rank('v0.7.2');
- $('newVersion').hidden=!newer;
- if(newer)$('newVersion').querySelector('a').textContent='DelayShift '+v+' available · View release';
- return newer;
+// Only a numeric project tag with a published x64 installer can produce a link.
+// Build the destination here. Never navigate to a URL supplied by release notes.
+const installed='v0.7.3';
+const releaseTag=v=>typeof v==='string'&&/^v(?:0|[1-9]\d{0,3})(?:\.(?:0|[1-9]\d{0,3})){2}$/.test(v);
+const rank=v=>v.slice(1).split('.').reduce((a,b)=>a*10000+Number(b),0);
+const setupName=v=>'DelayShift-'+v.slice(1)+'-Setup-x64.exe';
+function latestInstaller(list){
+ if(!Array.isArray(list))return null;
+ let best=null;
+ for(const r of list){
+  const v=r?.tag_name;
+  if(!releaseTag(v)||r.draft!==false||!Array.isArray(r.assets))continue;
+  if(!r.assets.some(a=>a?.state==='uploaded'&&a.size>0&&a.name===setupName(v)))continue;
+  if(!best||rank(v)>rank(best))best=v;
+ }
+ return best;
+}
+const day=86400000;
+let cached=getLocal('installerCheck'),request=null,manualResult=false,hiddenVersion=getLocal('dismissed');
+let nextCheck=0;
+function quiet(){
+ return !online||!state||state.onAir||state.outputs.length||state.target||state.demo||state.finishing||state.preparing||state.adapting;
+}
+function displayUpdate(){
+ const v=cached?.version;
+ const newer=releaseTag(v)&&rank(v)>rank(installed);
+ const show=newer&&$('updates').checked&&!quiet()&&hiddenVersion!==v;
+ $('newVersion').hidden=!show;
+ $('manualDownload').hidden=!(newer&&manualResult);
+ if(!newer)return;
+ const url='https://github.com/SqueezeMeDeep/DelayShift/releases/download/'+v+'/'+setupName(v);
+ if($('download').getAttribute('href')!==url){
+  for(const id of ['download','manualDownload']){
+   $(id).href=url;
+   $(id).textContent='Download DelayShift '+v+' for Windows';
+  }
+ }
+}
+function refreshUpdates(){
+ displayUpdate();
+ if($('updates').checked&&!quiet()&&!request&&Date.now()>=nextCheck)checkUpdates();
 }
 async function checkUpdates(manual=false){
- if(!manual&&!$('updates').checked)return;
- const last=getLocal('checked');
- if(!manual&&last&&Date.now()-last.time<86400000){displayVersion(last.version);return}
+ if(request||!validKey||(!manual&&(!$('updates').checked||quiet())))return;
+ const now=Date.now();
+ if(!manual&&cached&&Number.isSafeInteger(cached.time)&&cached.time<=now&&now-cached.time<day){
+  nextCheck=cached.time+day;
+  return;
+ }
+ const controller=new AbortController();
+ request=controller;
  $('check').disabled=true;
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+ manualResult=false;
+ $('updateLine').textContent=manual?'Checking GitHub…':'';
+ displayUpdate();
+ const timer=setTimeout(()=>controller.abort(),8000);
  try{
-  const r=await fetch('https://api.github.com/repos/SqueezeMeDeep/DelayShift/releases?per_page=10',{credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
+  const r=await fetch('https://api.github.com/repos/SqueezeMeDeep/DelayShift/releases?per_page=30',
+     {credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',redirect:'error',signal:controller.signal});
   if(!r.ok)throw Error();
-  const data=await r.json();
-  const v=data.find(x=>!x.draft&&/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(x.tag_name))?.tag_name;
+  const v=latestInstaller(await r.json());
   if(!v)throw Error();
-  if(!manual&&!$('updates').checked)return;
-  storeLocal('checked',{version:v,time:Date.now()});
-  $('updateLine').textContent=displayVersion(v)?'New release available.':'Up to date.';
- }catch{$('updateLine').textContent='Could not check GitHub. Try again later.'}
- finally{clearTimeout(timer);$('check').disabled=false}
+  if(request!==controller)return;
+  cached={version:v,time:Date.now()};
+  nextCheck=cached.time+day;
+  storeLocal('installerCheck',cached);
+  manualResult=manual;
+  if(manual)$('updateLine').textContent=rank(v)>rank(installed)?'New version available. Close OBS before installing.':'Up to date.';
+ }catch{
+  if(request!==controller)return;
+  // Do not retry a failed automatic request on every status poll.
+  nextCheck=Date.now()+day;
+  if(!manual){
+   cached={version:cached?.version||null,time:Date.now()};
+   storeLocal('installerCheck',cached);
+  }else $('updateLine').textContent='Could not check GitHub. Try again later.';
+ }finally{
+  clearTimeout(timer);
+  if(request===controller){request=null;$('check').disabled=false;displayUpdate()}
+ }
 }
 $('updates').checked=getLocal('notify')===true;
-$('updates').onchange=()=>{storeLocal('notify',$('updates').checked);if($('updates').checked)checkUpdates();else $('newVersion').hidden=true};
+$('updates').disabled=$('check').disabled=!validKey;
+$('updates').onchange=()=>{
+ const enabled=$('updates').checked;
+ storeLocal('notify',enabled);
+ request?.abort();request=null;
+ $('check').disabled=false;
+ $('updateLine').textContent='';
+ manualResult=false;
+ if(enabled){hiddenVersion=null;storeLocal('dismissed',null);nextCheck=0}
+ refreshUpdates();
+};
 $('check').onclick=()=>checkUpdates(true);
-if(validKey){checkUpdates();setInterval(()=>checkUpdates(),3600000)}
+$('hideUpdate').onclick=()=>{
+ hiddenVersion=cached?.version;
+ storeLocal('dismissed',hiddenVersion);
+ displayUpdate();
+};
 value(60);
 if(validKey){poll();setInterval(poll,400)}else disconnected();
 </script>

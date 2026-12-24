@@ -115,9 +115,7 @@ static void scan() {
             }
         }
         o->parked = parked;
-        if (preparing())
-            o->problem = "Waiting for video";
-        else if (disconnected)
+        if (disconnected)
             o->problem = "Reconnecting";
         else
             o->inspect();
@@ -128,7 +126,7 @@ static void scan() {
                     if (!t->problem.empty())
                         continue;
                     const auto key = t->mediaKey();
-                    t->fallback = custom() && !selected.reels.count(key);
+                    t->fallback = (custom() && !selected.reels.count(key)) || (!custom() && preparing());
                     auto clip = getClip(key);
                     if (!clip) {
                         t->problem = "Missing " + t->format + (t->hevc ? " HEVC" : " AVC");
@@ -139,8 +137,6 @@ static void scan() {
                     t->engine->useClock(defaults.at(key).countdown);
                     if (custom() && !t->fallback)
                         t->engine->useReel(selected.reels.at(key), selected.overlay);
-                    if (t->fallback)
-                        message = "Clip format unavailable. Using the countdown on unmatched outputs.";
                 }
                 // Audio and all qualities on the same RTMP output must agree.
                 if (std::any_of(group.begin(), group.end(), [](auto *t) { return t->fallback; })) {
@@ -237,7 +233,13 @@ static void apply(int cmd) {
         std::ofstream(local / "seconds") << saved;
         return;
     }
+    if (cmd == -11) {
+        if (!adapting() && !preparing())
+            forgetAdaptation();
+        return;
+    }
     if (cmd == -7) {
+        cancelAdaptation();
         if (preparing() && !loading)
             cancelled = true;
         return;
@@ -260,7 +262,7 @@ static void apply(int cmd) {
         return;
     }
     if (cmd <= -3) {
-        if (!outputs.empty() || wanted || preparing()) {
+        if (!outputs.empty() || wanted || preparing() || adapting()) {
             message = "Stop all streams before changing video.";
             return;
         }
@@ -275,7 +277,7 @@ static void apply(int cmd) {
         return;
     }
     if (cmd > 0) {
-        if (cmd > 600 || preparing() || finishing) {
+        if (cmd > 600 || finishing) {
             message = "Wait for the current operation.";
             return;
         }
@@ -446,6 +448,11 @@ static void CALLBACK tick(HWND, UINT, UINT_PTR id, DWORD) {
         }
         if (now >= nextUI) {
             checkPrep(!outputs.empty());
+            if (!preparing() && !custom())
+                for (auto [p, lane] : tracks())
+                    lane->fallback = false;
+            refreshQualities(requestedFormats(), !wanted && !finishing && !demo);
+            attachPrepared();
             nextUI = now + 250;
         }
         apply(saveSeconds.exchange(0));
@@ -507,7 +514,7 @@ API const char *obs_module_name() {
     return "DelayShift";
 }
 API const char *obs_module_description() {
-    return "DelayShift 0.7.1 for OBS 33. Add or end stream delay while live.";
+    return "DelayShift 0.7.2 for OBS 33. Add or end stream delay while live.";
 }
 API const char *obs_module_author() {
     return "DelayShift";
@@ -516,7 +523,7 @@ using LogFunction = void (*)(int, const char *, ...);
 static LogFunction obsLog = nullptr;
 static bool failed(const char *step, const char *detail = "") {
     if (obsLog)
-        obsLog(100, "[DelayShift] 0.7.1 could not start. %s %s", step, detail);
+        obsLog(100, "[DelayShift] 0.7.2 could not start. %s %s", step, detail);
     return false;
 }
 API bool obs_module_load() {
@@ -538,7 +545,7 @@ API bool obs_module_load() {
     FRONT_SYMBOLS(UI)
     const auto version = obs_get_version();
     if (obsLog)
-        obsLog(300, "[DelayShift] 0.7.1 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
+        obsLog(300, "[DelayShift] 0.7.2 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
                version & 65535);
     if ((version >> 16) != (33u << 8))
         return failed("This build targets OBS Studio 33.0.x.");

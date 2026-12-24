@@ -46,38 +46,14 @@ static void advanceDemo() {
         }
     }
 }
-static int detectFormat() {
-    VideoInfo info{};
-    if (!obs_get_video_info(&info) || !info.den)
-        return 0;
-    const double fps = double(info.num) / info.den;
-    int base = 0;
-    for (int i = 0; i < int(std::size(formats)); ++i) {
-        auto f = formats[i];
-        if (!f.hevc && unsigned(f.width) == info.outputWidth && unsigned(f.height) == info.outputHeight &&
-            std::abs(fps - f.fps) <= .1)
-            base = i + 1;
-    }
-    static int lastBase = -1, observed = 0;
-    if (base != lastBase) {
-        observed = 0;
-        lastBase = base;
-    }
-    if (outputs.size() == 1) {
-        auto &o = *outputs.begin()->second;
-        if (o.engine) {
-            if (o.multitrack)
-                observed = o.hevc ? 102 : 101;
-            else
-                for (int i = 0; i < int(std::size(formats)); ++i)
-                    if (formats[i].key() == o.mediaKey())
-                        observed = i + 1;
-        }
-    }
-    return observed ? observed : base;
-}
+#include "adapt.hpp"
 static void extraStatus(std::ostringstream &out) {
-    out << ",\"detected\":" << detectFormat() << ",\"demo\":" << bool(demo);
+    const auto configured = outputs.empty() ? configuredFormat() : Prediction{};
+    const auto id = outputs.empty() ? configured.preset : detectFormat();
+    out << ",\"detected\":" << id << ",\"demo\":" << bool(demo) << ",\"detectedLabel\":\""
+        << (id ? describe(id) : "") << "\""
+        << ",\"detectIssue\":\"" << jsonText(configured.issue) << "\"";
+    adaptationStatus(out, outputs.empty() ? coverage(id) : requestedFormats());
     if (demo) {
         auto &sim = *demo;
         out << ",\"demoState\":\"" << label(sim.engine.mode) << "\",\"demoSeconds\":" << sim.seconds

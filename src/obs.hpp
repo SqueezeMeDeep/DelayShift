@@ -30,6 +30,9 @@ using Menu = void (*)(void *);
 // clang-format off
 #define OBS_SYMBOLS(X) \
  X(uint32_t,obs_get_version,()) X(bool,obs_get_video_info,(VideoInfo*)) \
+ X(const char*,obs_get_encoder_codec,(const char*)) \
+ X(const char*,config_get_string,(void*,const char*,const char*)) \
+ X(bool,config_get_bool,(void*,const char*,const char*)) X(int64_t,config_get_int,(void*,const char*,const char*)) \
  X(void,obs_enum_outputs,(Enum,void*)) X(void*,obs_output_get_ref,(void*)) X(void,obs_output_release,(void*)) \
  X(const char*,obs_output_get_name,(void*)) X(const char*,obs_output_get_id,(void*)) X(bool,obs_output_active,(void*)) X(bool,obs_output_reconnecting,(void*)) \
  X(uint32_t,obs_output_get_flags,(void*)) X(uint32_t,obs_output_get_delay,(void*)) \
@@ -41,6 +44,7 @@ using Menu = void (*)(void *);
  X(void,obs_encoder_packet_ref,(Packet*,Packet*)) X(void,obs_encoder_packet_release,(Packet*)) X(void*,bmalloc,(size_t)) \
  X(size_t,obs_hotkey_register_frontend,(const char*,const char*,Hot,void*)) X(void,obs_hotkey_unregister,(size_t))
 #define FRONT_SYMBOLS(X) \
+ X(void*,obs_frontend_get_profile_config,()) \
  X(void,obs_frontend_add_tools_menu_item,(const char*,Menu,void*)) \
  X(void,obs_frontend_add_event_callback,(Event,void*)) X(void,obs_frontend_remove_event_callback,(Event,void*))
 // clang-format on

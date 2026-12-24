@@ -42,7 +42,7 @@ inline int parseImport(std::string_view s, int count) {
             s.remove_prefix(n + 1);
     }
     Import v{a[0], a[1], a[2], a[3], a[4]};
-    if (v.preset < 1 || (v.preset > count && v.preset != 101 && v.preset != 102) || v.volume > 100 ||
+    if ((v.preset > count && v.preset != 101 && v.preset != 102) || v.volume > 100 ||
         v.corner > 4 || v.color > 3 || v.duration > 600 || bool(v.duration) != bool(v.corner))
         return 0;
     return -packImport(v);

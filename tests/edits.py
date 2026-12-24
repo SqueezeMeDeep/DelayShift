@@ -12,7 +12,7 @@ int main(int argc,char **argv){
     auto d=unpackImport(packImport(v));
     assert(v.preset==d.preset&&v.duration==d.duration&&v.color==d.color&&v.volume==d.volume&&v.corner==d.corner);
  }
- for(auto bad:{"/test/0","/test/601","/prepare/1/101/4/3/1","/emergency","/prepare/1/5/0/0/5","/prepare/1/5/1/4/1","/prepare/0/5/1/3/1","/prepare/1/5/1/3/5000","/prepare/1/5/1/3/1/7"})
+ for(auto bad:{"/test/0","/test/601","/prepare/1/101/4/3/1","/emergency","/prepare/1/5/0/0/5","/prepare/1/5/1/4/1","/prepare/999/5/1/3/1","/prepare/1/5/1/3/5000","/prepare/1/5/1/3/1/7"})
    assert(!actionFor(bad));
  assert(actionFor("/test/180")==-2180 && actionFor("/emergency/confirm")==-2 && actionFor("/preview")==-8);
  auto e=unpackImport(-actionFor("/prepare/6/40/4/2/5"));

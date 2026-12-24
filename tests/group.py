@@ -7,6 +7,7 @@ segment=code[code.index('static std::map<void'):code.index('static void CALLBACK
 pre=r'''
 #include "bridge.hpp"
 #include "media.hpp"
+#include "variants.hpp"
 #include "commands.hpp"
 #include <filesystem>
 #include <fstream>
@@ -21,6 +22,10 @@ static fs::path local=".";
 static string state,message;
 static bool loading=false,cancelled=false;
 static bool preparing(){return false;}
+static bool adapting(){return false;}
+static void forgetAdaptation(){}
+static void cancelAdaptation(){}
+static void adaptationStatus(std::ostringstream&,const FormatSet&){}
 static CustomSet selected;
 static bool custom(){return selected.preset!=0;}
 static std::map<string,DefaultSet> defaults;
@@ -288,7 +293,8 @@ int main(int argc,char** argv){
  std::cout<<"PASS group return, late arming, stale A/V, memory check and emergency media"<<std::endl;
 }
 '''
-with tempfile.TemporaryDirectory() as td:
- src=pathlib.Path(td)/'test.cpp';src.write_text(pre+segment+post)
- subprocess.run(['g++','-std=c++17','-O2','-I',str(p/'src'),str(src),'-o','group'],cwd=td,check=True)
- subprocess.run(['./group',*sys.argv[1:]],cwd=td,check=True)
+if __name__=='__main__':
+ with tempfile.TemporaryDirectory() as td:
+  src=pathlib.Path(td)/'test.cpp';src.write_text(pre+segment+post)
+  subprocess.run(['g++','-std=c++17','-O2','-I',str(p/'src'),str(src),'-o','group'],cwd=td,check=True)
+  subprocess.run(['./group',*sys.argv[1:]],cwd=td,check=True)

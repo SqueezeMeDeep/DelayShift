@@ -12,6 +12,7 @@ g++ -std=c++17 -O2 tests/installer.cpp -o "$temp/setup"
 python3 tests/edits.py
 python3 tests/startup.py
 python3 tests/group.py
+python3 tests/automatic.py
 python3 tests/regressions.py
 bash tests/run.sh
 python3 tests/media.py "${1:-all}"

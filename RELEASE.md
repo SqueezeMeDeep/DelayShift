@@ -1,40 +1,33 @@
-## DelayShift 0.7.2 beta for OBS Studio
+[**Download DelayShift 0.7.2 for Windows**](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Setup-x64.exe) · OBS Studio 33.0.x · Windows x64 · Unsigned beta
 
-Add, change or end a **1–600 second stream delay** without disconnecting. For a Fortnite match, set **120** and press **Start Delay**. Viewers see a countdown or your own highlights for two minutes, then delayed gameplay. Your OBS preview stays live. After the match, press **End Delay** and wait for **Live** before you stop streaming.
+## ✨ What's New
 
-**Enhanced Broadcasting is not required.** A regular OBS stream works. Aitum is optional. For NVIDIA at 1080p60, use **NVIDIA NVENC H.264**. H.264 also supports 936p and 864p at 30 or 60 fps.
+- **Pick your hold video and skip the preset menu.** DelayShift reads your OBS resolution, frame rate and codec, then prepares your clip locally. Your OBS settings stay unchanged.
+- **Using Enhanced Broadcasting?** DelayShift prepares common video qualities offline and checks the actual tracks when you go live.
 
-### [Download DelayShift for Windows](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Setup-x64.exe)
+## 🐛 Bug Fixes
 
-Most people only need **DelayShift-0.7.2-Setup-x64.exe**. You can skip the ZIP, checksum and source code files. This beta is unsigned. Only approve installation if you trust the source of the file.
+- Fixed a mismatch that could show the countdown instead of your video when OBS rescaled the stream. For example, if you stream at 936p from a 1080p output, DelayShift now prepares the 936p copy.
+- Switching profiles could leave the dock showing a previous stream’s format. While offline, it now reads the active profile, including supported HEVC settings.
 
-### Install on Windows
+## ⚡ Improvements
 
-[Follow the guide with a picture of the controls](https://github.com/SqueezeMeDeep/DelayShift#install) · [Portable OBS ZIP](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Windows-x64.zip)
+- DelayShift can reuse a saved 0.7.1 clip. If a supported quality is missing, it prepares that copy with FFmpeg and saves it for future streams.
+- The dock explains format and timer mismatches. Use **Retry preparation** after fixing an issue, or cancel a replacement to keep your previous clip.
 
-**Already have DelayShift?** Close OBS, run the new installer, reopen OBS and refresh your existing panel. Look for **DelayShift 0.7.2** at the bottom. If it says **Disconnected**, repeat steps 5 and 6 using the existing row.
+## ⚠️ Known Issues
 
-1. **Check your OBS version.** Open OBS and click **Help → About**. Look for **33.0.x** (for example, **33.0.3**) on 64-bit Windows. Close OBS completely.
-2. **Run the installer.** Open your **Downloads** folder and double-click **DelayShift-0.7.2-Setup-x64.exe**. Windows asks for administrator permission to install the plugin.
-3. **Choose whether to install FFmpeg.** Click **No** to use the built-in countdown or if you already have FFmpeg. Click **Yes** if you want to play your own video and need FFmpeg. You can add it later.
-4. **Reopen OBS.** Go to **Settings → Advanced**. Find **Stream Delay**, uncheck **Enable**, then click **Apply** and **OK**.
-5. **Copy the link for the controls.** At the top of OBS, click **Tools → DelayShift - Copy dock URL**. This copies a private link. Keep it to yourself.
-6. **Add the panel.** Open **Docks → Custom Browser Docks…**. In an empty row, type `DelayShift` under **Dock Name**. Click the **URL** box next to it and press **Ctrl + V** to paste. Click **Apply**, then **Close**. Drag the new panel where you want it in OBS.
-7. **Test without going live.** Leave streaming off. Click the large number, press **Ctrl + A**, type **5**, then click **Run offline test**. In about 15 seconds, look for **Offline test passed**. This checks the delay using a sample clock on your PC.
+- If you start a delay while a required quality is still preparing, viewers on that output see the countdown for that hold. The clip becomes available for the next delay once ready.
+- A timer drawn onto a clip must match your delay. If you change the duration, import the video again or leave the timer off.
+- Enhanced Broadcasting and multiple destinations remain experimental. HEVC is supported at 1440p60 only. AV1 is unsupported. Live Twitch delivery and hardware NVENC still need testing in Windows OBS.
 
-**Offline** and a gray **Start Delay** button are normal while you’re offline. [Try a test stream](https://github.com/SqueezeMeDeep/DelayShift#check-a-five-second-delay-on-a-test-stream) before your first match. To use a video, open **Hold video** while offline and click **Choose video…**. Short clips loop. [See video settings](https://github.com/SqueezeMeDeep/DelayShift#play-your-own-video).
+> **The first frames and reconnects may be live.** Use a scene and microphone that are safe to broadcast. Wait for **Delayed** on every destination. After **End Delay**, wait for **Live** before stopping the stream to avoid losing queued footage.
 
-### Automatic video preparation
+## 📥 Installation Instructions
 
-- Open **Hold video → Choose video…** while offline. DelayShift reads the OBS profile and prepares the clip locally. The stream format menu is gone.
-- Standard output detection includes Advanced Output rescaling and supported HEVC settings. With Enhanced Broadcasting, DelayShift prepares common qualities ahead of time and checks the actual tracks when you go live.
-- Existing saved clips work too. If a quality is missing, DelayShift builds it from the saved copy and remembers it. Wait for preparation to finish, or start with the built-in countdown. A video that finishes during a delay is available for the next one.
-- The dock explains when a timer duration differs, a format is unsupported or preparation needs a retry. You can cancel conversion and keep your saved clip.
+1. Close OBS and run the [Windows installer](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Setup-x64.exe). Choose **Yes** to install FFmpeg if you need it for custom video. The built-in countdown works without it.
+2. Reopen OBS. **Upgrading?** Refresh your existing dock and check for **DelayShift 0.7.2** at the bottom.
+3. **First install?** Disable **Settings → Advanced → Stream Delay**. Select **Tools → DelayShift - Copy dock URL**, then paste the private link into **Docks → Custom Browser Docks…** and click **Apply**.
+4. While offline, select **Hold video → Choose video…** and wait for **Ready**. Set a five-second delay and click **Run offline test** to check the delay before streaming.
 
-### Testing and limits
-
-**Before a tournament**, use a scene and microphone that are safe to broadcast. First frames and reconnects can reach viewers live before DelayShift takes over. Wait for **Delayed** on every destination. Stopping the stream early discards queued footage.
-
-Tests include all 19 output formats, simulated OBS profile changes, real FFmpeg conversion and playback checks, cancellation, retries, cached clips, grouped tracks, dock controls and installer file operations. A Windows installation, hardware NVENC and live Twitch delivery still need testing. Enhanced Broadcasting and multiple destinations remain experimental.
-
-[Troubleshooting](https://github.com/SqueezeMeDeep/DelayShift#troubleshooting) · [Report a problem](https://github.com/SqueezeMeDeep/DelayShift/issues)
+[Setup guide](https://github.com/SqueezeMeDeep/DelayShift/tree/v0.7.2#install) · [Portable OBS ZIP](https://github.com/SqueezeMeDeep/DelayShift/releases/download/v0.7.2/DelayShift-0.7.2-Windows-x64.zip) · [Supported formats](https://github.com/SqueezeMeDeep/DelayShift/tree/v0.7.2#compatibility-and-limits) · [Troubleshooting](https://github.com/SqueezeMeDeep/DelayShift/tree/v0.7.2#troubleshooting) · [Report a bug](https://github.com/SqueezeMeDeep/DelayShift/issues)

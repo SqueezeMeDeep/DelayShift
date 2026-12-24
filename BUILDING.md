@@ -32,6 +32,37 @@ The suite builds native Linux harnesses, substitutes OBS and platform calls, and
 - Verify each Enhanced quality separately. Check A/V sync, VOD audio, reconnection and memory under load. Treat any unexpected live frames as a reason to stop testing with private material.
 - Publish the setup EXE, Windows ZIP, both SHA-256 checksums and release notes together. The manual GitHub Actions workflow builds and tests first. Its publish option is off by default.
 
+## Release note template
+
+For every release, update [RELEASE.md](RELEASE.md) and use its contents as the GitHub release description. Keep these five headings in order. Start with a direct installer link, the version, supported OBS and Windows versions, and signing status. Replace the prompts below with changes since the previous tag. If a section has no changes, say so in one line.
+
+~~~markdown
+## ✨ What's New
+
+- Describe a new feature and where streamers can find it.
+
+## 🐛 Bug Fixes
+
+- Describe the symptom, when it happened and what changed. Include only verified fixes.
+
+## ⚡ Improvements
+
+- Explain what works better for existing users and which settings carry over.
+
+## ⚠️ Known Issues
+
+- List remaining limitations, workarounds and anything that still needs live testing.
+
+## 📥 Installation Instructions
+
+1. Link the installer for this tag and explain how to upgrade.
+2. Give first-time setup steps and a quick way to check the installation.
+~~~
+
+The manual GitHub Actions workflow passes `RELEASE.md` to `gh release create` with `--notes-file`. Keep the file ready to publish.
+
+Before publishing, preview the Markdown, verify that each download matches the tag and check all uploaded files against the local SHA-256 checksums. Keep existing release tags and downloads intact when correcting notes.
+
 ## Implementation
 
 `src/plugin.cpp` discovers service outputs, coordinates changes and registers two hotkeys. `src/return.hpp` coordinates grouped and separate returns to live. `bridge.hpp` wraps the OBS 33 packet callback and encoder metadata. `engine.hpp` buffers encoded pictures and AAC access units, waits for decodable cuts and checks packet age. `media.hpp` builds FFmpeg arguments and validates prepared files. `video.hpp` owns the Windows file dialog, cancellable conversion and local cache. `control.hpp` serves the private loopback dock.

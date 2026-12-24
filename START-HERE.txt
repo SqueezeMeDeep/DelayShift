@@ -1,4 +1,4 @@
-DelayShift 0.7.1 beta  |  OBS Studio 33.0.x  |  Windows 64-bit
+DelayShift 0.7.2 beta  |  OBS Studio 33.0.x  |  Windows 64-bit
 
 For the guide with a picture, open
 https://github.com/SqueezeMeDeep/DelayShift#install
@@ -14,7 +14,7 @@ https://github.com/SqueezeMeDeep/DelayShift#install
 5. Click Tools > DelayShift - Copy dock URL. Keep this link private.
 6. Click Docks > Custom Browser Docks. Type DelayShift in an empty Dock Name
    box. Click the URL box next to it, press Ctrl + V, then Apply and Close.
-   Upgrading? Refresh your existing panel and check for version 0.7.1.
+   Upgrading? Refresh your existing panel and check for version 0.7.2.
 7. Stay offline. Select the big number, type 5 and click Run offline test.
    Look for Offline test passed in about 15 seconds. Start Delay stays gray
    until you stream.
@@ -22,7 +22,10 @@ https://github.com/SqueezeMeDeep/DelayShift#install
 Enhanced Broadcasting is not required. For NVIDIA at 1080p60 use NVENC H.264.
 Use SDR and 48 kHz stereo AAC. The built-in countdown works right away.
 To play a video, install FFmpeg, restart OBS and open Hold video while offline.
-The setup EXE on GitHub offers to install FFmpeg.
+Click Choose video. DelayShift reads your OBS settings and prepares the clip.
+Wait for Ready before streaming. If an extra quality is needed at go-live,
+wait for preparation to finish or start with the countdown for that delay.
+The setup EXE offers to install FFmpeg.
 
 Test with a safe scene. Check the receiving player. Your OBS preview stays
 live. First frames and reconnects may go live. Wait for Delayed on every

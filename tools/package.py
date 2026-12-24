@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 root=Path(__file__).resolve().parents[1]
 dist=root/'dist'
 dist.mkdir(exist_ok=True)
-name='DelayShift-0.7.2'
+name='DelayShift-0.7.3'
 source=[
     'README.md','DelayShift-Dock.png','RELEASE.md','BUILDING.md','START-HERE.txt','LICENSE',
     '.gitignore','.gitattributes','.clang-format','.github/workflows/release.yml',

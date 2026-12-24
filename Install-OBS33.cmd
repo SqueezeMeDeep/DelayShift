@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
-title DelayShift 0.7.1 - OBS Studio 33.0.x
+title DelayShift 0.7.2 - OBS Studio 33.0.x
 cd /d "%~dp0" || goto :extract
-echo DelayShift 0.7.1 beta for OBS Studio 33.0.x on Windows x64
+echo DelayShift 0.7.2 beta for OBS Studio 33.0.x on Windows x64
 if not exist "bin\64bit\DelayShift.dll" goto :extract
 if not exist "dock.html" goto :extract
 if not exist "media\2560x1440-60-hevc.clock" goto :extract

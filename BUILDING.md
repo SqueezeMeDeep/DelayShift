@@ -27,13 +27,16 @@ The suite builds native Linux harnesses, substitutes OBS and platform calls, and
 
 - Extract the Windows ZIP from `dist` on a clean Windows x64 machine. Run the standard installer and verify the two Tools entries. Check a portable installation separately.
 - Stream a safe clock and audio signal to a test destination. Confirm five seconds, increase to 30 seconds, reduce to 10 and end. Compare the receiving player with the OBS preview, allowing for player latency.
-- Import a short clip with and without audio, check the loop, restart OBS and check the selection. Cancel a replacement import. Restore the countdown. Try a missing file and an unsupported preset.
+- Import a short clip with and without audio, check the loop, restart OBS and check the selection. Cancel a replacement import. Restore the countdown. Try a missing file and an unsupported OBS output.
+- Switch a 1080p60 clip to 936p60 via Advanced Output rescaling. Verify automatic preparation, restart OBS and check reuse. Switch on Enhanced Broadcasting and compare the reported tracks with actual outputs. Start a delay during conversion and confirm the next hold plays the video.
 - Verify each Enhanced quality separately. Check A/V sync, VOD audio, reconnection and memory under load. Treat any unexpected live frames as a reason to stop testing with private material.
 - Publish the setup EXE, Windows ZIP, both SHA-256 checksums and release notes together. The manual GitHub Actions workflow builds and tests first. Its publish option is off by default.
 
 ## Implementation
 
 `src/plugin.cpp` discovers service outputs, coordinates changes and registers two hotkeys. `src/return.hpp` coordinates grouped and separate returns to live. `bridge.hpp` wraps the OBS 33 packet callback and encoder metadata. `engine.hpp` buffers encoded pictures and AAC access units, waits for decodable cuts and checks packet age. `media.hpp` builds FFmpeg arguments and validates prepared files. `video.hpp` owns the Windows file dialog, cancellable conversion and local cache. `control.hpp` serves the private loopback dock.
+
+`src/detection.hpp` reads OBS settings on the frontend thread. `src/adapt.hpp` checks actual encoders and attaches prepared groups only when idle. `src/background.hpp` and `src/variants.hpp` prepare or reload extra qualities in a worker. The cache retains the original slot layout. A validated extra uses a separate size marker. `tests/automatic.py` uses the OBS stubs with real FFmpeg conversions and checks the handoff.
 
 The regression cases in `tests/group.py` compare a 120-second queued feed against its source clock with a healthy, reconnecting and newly joined peer. `tests/edits.py` exercises FFmpeg looping, the timer, gain and the local preview. `tests/installer.cpp` tests filesystem staging and rollback in a disposable directory. Run it only in a fresh temporary folder, as the suite does. Windows UAC, the actual installer, WinGet, OBS and service delivery need a separate Windows test.
 

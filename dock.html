@@ -56,7 +56,12 @@ summary svg{width:15px;height:15px;transition:transform .2s}
 details[open] summary svg{transform:rotate(90deg)}
 .content{padding:0 0 14px}
 #clipName{font-weight:600;overflow-wrap:anywhere;font-size:13px}
-#fileInfo{margin:3px 0 12px}
+#fileInfo{margin:3px 0 12px;overflow-wrap:anywhere}
+#formatLine{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-top:14px;font-size:12px}
+#formatLine strong{color:var(--accent);font-weight:600;overflow-wrap:anywhere}
+#formatHelp{margin:5px 0 14px}
+#retryVideo{margin-top:9px}
+#auto.problem{color:var(--warn)}
 p{margin:7px 0 0}
 select{display:block;width:100%;margin:5px 0 9px;background:var(--panel);font-size:13px;font-weight:400}
 .inline{font-size:13px;color:var(--ink);gap:7px}
@@ -117,7 +122,9 @@ dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
  <button id="emergency" class="compact" hidden>Emergency return to live…</button>
 </section>
 <div id="offline" hidden aria-live="polite"></div>
-<div id="fallback" hidden>Using the built-in countdown. The clip format or timer does not match.</div>
+<div id="fallback" hidden aria-live="polite"><span id="reason"></span>
+ <button class="compact" id="retryVideo" hidden>Retry preparation</button>
+</div>
 <div id="warning" hidden></div>
 <dialog id="confirmBox" aria-labelledby="confirmTitle">
  <strong id="confirmTitle"></strong><p id="confirmText"></p>
@@ -135,30 +142,8 @@ dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
   <div id="clipName"></div><div id="fileInfo"></div>
   <div id="import">
    <button id="preview" class="compact" hidden>Preview clip in player · up to 30s</button>
-   <p style="margin:12px 0 5px">Settings below apply to your next import.</p>
-   <label for="profile">Stream format</label>
-   <select id="profile">
-    <option id="auto" value="0" selected>Auto · checking OBS</option>
-    <optgroup label="Single output · H.264">
-     <option value="1">1080p60</option><option value="8">1080p30</option>
-     <option value="16">936p60 · 1664 × 936</option><option value="17">936p30 · 1664 × 936</option>
-     <option value="18">864p60 · 1536 × 864</option><option value="19">864p30 · 1536 × 864</option>
-     <option value="2">720p60</option><option value="9">720p30</option>
-     <option value="10">1440p60</option><option value="11">1440p30</option>
-     <option value="4">852 × 480 · 30 fps</option><option value="5">854 × 480 · 30 fps</option>
-     <option value="6">640 × 360 · 30 fps</option><option value="7">284 × 160 · 30 fps</option>
-    </optgroup>
-    <optgroup label="Single output · HEVC"><option value="3">1440p60 HEVC</option></optgroup>
-    <optgroup label="Vertical · H.264">
-     <option value="12">1080 × 1920 · 60 fps</option><option value="14">1080 × 1920 · 30 fps</option>
-     <option value="13">720 × 1280 · 60 fps</option><option value="15">720 × 1280 · 30 fps</option>
-    </optgroup>
-    <optgroup label="Enhanced Broadcasting">
-     <option value="101">Enhanced · Up to 1080p60</option>
-     <option value="102">Enhanced · Up to 1440p60 HEVC</option>
-    </optgroup>
-   </select>
-   <p style="margin:0 0 10px">Auto uses OBS video settings or the last detected stream. Choose manually for encoder rescaling or Enhanced Broadcasting.</p>
+   <div id="formatLine" aria-live="polite"><span>From OBS</span><strong id="auto">Checking settings…</strong></div>
+   <p id="formatHelp">DelayShift prepares the video for your stream.</p>
    <label for="corner">Countdown on video</label>
    <select id="corner"><option value="0">Off</option><option value="1">Top left</option><option value="2">Top right</option><option value="3">Bottom left</option><option value="4">Bottom right</option></select>
    <div id="colors" hidden><label for="color">Timer color</label>
@@ -197,7 +182,7 @@ dialog p{font-size:14px;color:var(--ink);margin:8px 0 14px}
  </div>
 </details>
 <div class="update" id="newVersion" hidden><a target="_blank" rel="noreferrer noopener" href="https://github.com/SqueezeMeDeep/DelayShift/releases"></a></div>
-<footer><span>DelayShift 0.7.1 · Beta</span><span>OBS 33.0.x</span></footer>
+<footer><span>DelayShift 0.7.2 · Beta</span><span>OBS 33.0.x</span></footer>
 </main>
 <script>
 'use strict';
@@ -206,7 +191,7 @@ const presets=[...document.querySelectorAll('[data-sec]')];
 const secret=location.hash.slice(1);
 const validKey=/^[0-9a-f]{32}$/.test(secret)&&location.origin==='http://127.0.0.1:17843';
 const time=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
-let state=null,online=false,dirty=false,saveTimer=null,inFlight=false,waiting=false,profileSeen=-1;
+let state=null,online=false,dirty=false,saveTimer=null,inFlight=false,waiting=false;
 const seconds=()=>$('seconds').valueAsNumber;
 const valid=()=>Number.isInteger(seconds())&&seconds()>=1&&seconds()<=600;
 function value(n,edit=false){
@@ -224,15 +209,16 @@ function value(n,edit=false){
  buttons();
 }
 function buttons(){
- const s=state||{}, feeds=s.outputs||[], ready=online&&!waiting&&!s.preparing&&!s.demo;
+ const s=state||{}, feeds=s.outputs||[], ready=online&&!waiting&&!s.demo;
+ $('retryVideo').disabled=!ready||!!s.target||!!s.adapting||!!s.preparing;
  const healthy=feeds.length>0&&!feeds.some(f=>f.warning);
  $('apply').disabled=!ready||!healthy||!valid()||!!s.finishing||seconds()===s.target;
  $('apply').textContent=s.target?'Update Delay':'Start Delay';
  $('end').disabled=!online||!s.target||!!s.finishing;
  $('end').textContent=s.finishing?'Ending…':'End Delay';
- $('choose').disabled=!ready||!!feeds.length||!!s.target;
+ $('choose').disabled=!ready||!!feeds.length||!!s.target||!!s.preparing||!!s.adapting;
  $('reset').disabled=$('preview').disabled=$('choose').disabled;
- $('choose').disabled ||= !chosen() || (!!+$('corner').value&&!valid());
+ $('choose').disabled ||= !s.detected || (!!+$('corner').value&&!valid());
  $('test').hidden=!!feeds.length||!!s.target||!online;
  $('test').disabled=!online||waiting||!!s.preparing||(!s.demo&&!valid());
  $('test').textContent=s.demo?'Stop offline test':'Run offline test';
@@ -262,8 +248,8 @@ function render(s){
  const min=n?Math.min(...tracks.map(f=>f.ms))/1000:0;
  const enhanced=tracks.some(f=>f.multi);
  if(bad)status('Check outputs','warn');
- else if(s.preparing)status('Preparing');
  else if(s.demo)status('Offline test','good');
+ else if(!n&&(s.preparing||s.adapting))status('Preparing');
  else if(!n)status('Offline');
  else if(s.finishing)status('Ending','good');
  else if(s.held)status(tracks.some(f=>f.status==='Live')?'Live + standby':'On standby','warn');
@@ -278,14 +264,29 @@ function render(s){
  $('measured').textContent='Delay '+min.toFixed(1)+'s · Target '+s.target+'s';
  $('left').textContent=left?time(left)+' left':s.finishing?'Returning':'';
  $('bar').value=s.target?Math.max(0,Math.min(1,1-left/s.target)):0;
- $('auto').textContent='Auto · '+([...$('profile').options].find(o=>+o.value===s.detected&&s.detected)?.textContent||'choose a format');
+ $('auto').textContent=s.detectedLabel||'Check output settings';
+ $('auto').classList.toggle('problem',!s.detected);
+ $('formatHelp').textContent=s.detectIssue||(s.detected>=101?
+  'Prepares multiple qualities and checks them again when you go live.':
+  'Your video is sized automatically. DelayShift checks again when you go live.');
  $('offline').hidden=!s.demo;
  if(s.demo){
   const t=s.demoTime;
   const seen=s.demoState==='Adding delay'?'Countdown '+time(s.demoLeft):time(Math.max(0,t-s.demoSeconds));
   $('offline').textContent='Test · '+s.demoState+' · Input '+time(t)+' · Viewer '+seen;
  }
- $('fallback').hidden=!(tracks.some(f=>f.fallback)||(s.overlay&&s.overlay!==(s.target||seconds())));
+ const fallback=tracks.some(f=>f.fallback), issue=[];
+ const timer=s.overlay&&(s.target||seconds())!==s.overlay;
+ if(timer)issue.push('Clip timer is '+time(s.overlay)+'. Set the delay to '+time(s.overlay)+' or reimport offline for a new timer.');
+ if(s.adapting)issue.push('Preparing '+s.converting+' automatically.');
+ else if(s.adaptIssue)issue.push(s.adaptIssue);
+ else if(s.missing)issue.push((s.target||s.demo?'Waiting to prepare ':'Preparing ')+s.missing+(s.target?' after this delay.':s.demo?' after the test.':' automatically…'));
+ else if(fallback&&!s.preparing&&!timer)issue.push(s.target?'Your clip will be checked again after this delay.':'Checking the new output.');
+ if(!bad&&n&&(fallback||timer))issue.push(s.target?'This hold uses the countdown.':
+  timer||s.adaptIssue?'Start Delay will use the countdown.':'Wait for your video or start now with the countdown.');
+ $('reason').textContent=issue.join(' ');
+ $('fallback').hidden=!issue.length;
+ $('retryVideo').hidden=!s.adaptIssue||!!s.adapting;
  const w=tracks.some(f=>f.unprotected)?'An output has no delay protection and may be live. Keep your scene and microphone safe. Check Outputs below.':
   s.held?'Some streams are on standby. When they recover, start a new delay or confirm a return to live.':
   s.separate?'A stream has stalled. Wait for it to recover or finish the healthy streams separately.':
@@ -294,20 +295,22 @@ function render(s){
   tracks.some(f=>f.status==='Recovering delay')?'Recovering from a frame gap. End Delay will play through the queue.':'';
  $('warning').hidden=!w;$('warning').textContent=w;
  if($('confirmBox').open&&(confirmTarget!==s.target||s.finishing!==confirmEnding||!confirmAllowed()))$('confirmBox').close();
- const msg=s.late?'Output attached late. Its first frames may have gone live.':s.message||
+ const note=s.message==='Your video is ready.'&&(s.adapting||issue.length)?'':s.message;
+ const msg=s.late?'Output attached late. Its first frames may have gone live.':note||
   (bad?'Check the format and status of each output below.':s.spread>500?'Outputs differ by more than half a second.':
   !n?'Start streaming in OBS to enable delay.':s.finishing?'Waiting for the queued footage to play through.':'');
  notice(msg,bad||s.late||s.spread>500||/fail|cannot|unavailable|install |exceed|unchanged|stop all/i.test(msg));
- $('kind').textContent=s.custom?s.clip:'Countdown';
+ $('kind').textContent=s.adapting||s.preparing?'Preparing…':s.custom?((fallback||timer||s.missing)?'Countdown':s.clip):'Countdown';
  $('clipName').textContent=s.custom?s.clip:'Built-in countdown';
- const opt=[...$('profile').options].find(o=>+o.value===s.profile);
+ const info=s.readyFormats||s.detectedLabel||'Saved clip';
+ const readyClip=s.custom&&!fallback&&!timer&&!s.missing&&!s.adapting&&!s.preparing&&s.detected;
  $('fileInfo').textContent=s.custom?
-  time(Math.ceil(s.duration/1000))+' · '+(s.sound?'Audio '+(s.volume??100)+'%':'Muted')+' · '+(opt?.textContent||'')+(s.overlay?' · Timer '+time(s.overlay):' · Loops'):
+  (readyClip?'Ready · ':'')+time(Math.ceil(s.duration/1000))+' · '+(s.sound?'Audio '+(s.volume??100)+'%':'Muted')+' · '+info+(s.overlay?' · Timer '+time(s.overlay):' · Loops'):
   'Viewers see the remaining time with silent audio.';
  $('preview').hidden=!s.custom;
- profileSeen=s.profile;
- $('import').hidden=!!(n||s.target||s.preparing);
- $('reset').hidden=!s.custom;$('cancel').hidden=!s.canCancel;
+ $('import').hidden=!!(n||s.target||s.preparing||s.adapting);
+ $('reset').hidden=!s.custom;$('cancel').hidden=!s.canCancel&&!s.adapting;
+ $('cancel').textContent=s.adapting?'Cancel preparation':'Cancel import';
  $('locked').hidden=!(n||s.target);
  $('count').textContent=!n?'No stream':(enhanced?'Enhanced · ':'')+tracks.filter(f=>!f.warning&&!f.held).length+' of '+n+' ready';
  const rows=tracks.map(f=>{
@@ -373,9 +376,9 @@ $('apply').onclick=()=>{
 $('end').onclick=()=>post('/end');
 $('choose').onclick=()=>{
  const pos=+$('corner').value,volume=$('audio').checked?+$('volume').value:0;
- if(chosen()&&(!pos||valid()))post('/prepare/'+[chosen(),volume,pos,+$('color').value,pos?seconds():0].join('/'));
+ if(state?.detected&&(!pos||valid()))post('/prepare/'+[0,volume,pos,+$('color').value,pos?seconds():0].join('/'));
 };
-$('profile').onchange=buttons;
+$('retryVideo').onclick=()=>post('/retry-video');
 $('corner').onchange=()=>{$('colors').hidden=!+$('corner').value;buttons()};
 $('audio').onchange=()=>{$('loudness').hidden=!$('audio').checked};
 $('volume').oninput=()=>{$('percent').textContent=$('volume').value+'%'};
@@ -386,7 +389,7 @@ $('releaseHeld').onclick=()=>ask('Return recovered streams to live?','Viewers on
 $('emergency').onclick=()=>ask('Jump to live now?','This skips queued footage. Healthy streams can show your current game and microphone at the next keyframe. Stalled streams stay on standby.','Skip footage and go live',()=>post('/emergency/confirm'));
 $('cancel').onclick=()=>post('/cancel');
 $('reset').onclick=()=>ask('Remove this clip?','Your original file stays on this PC.','Use countdown',()=>post('/reset'));
-function chosen(){return +$('profile').value||state?.detected||0}
+
 let confirmTarget,confirmEnding,confirmAllowed=()=>true;
 function ask(title,detail,label,action,allowed=()=>true,cancel=()=>{}){
  confirmAllowed=allowed;
@@ -417,7 +420,7 @@ $('quick').onsubmit=e=>{
 function displayVersion(v){
  const ok=typeof v==='string'&&/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v);
  const rank=x=>x.slice(1).split('.').reduce((a,b)=>a*10000+Number(b),0);
- const newer=ok&&rank(v)>rank('v0.7.1');
+ const newer=ok&&rank(v)>rank('v0.7.2');
  $('newVersion').hidden=!newer;
  if(newer)$('newVersion').querySelector('a').textContent='DelayShift '+v+' available · View release';
  return newer;

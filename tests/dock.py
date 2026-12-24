@@ -46,23 +46,23 @@ with sync_playwright() as p:
             page.screenshot(path=args.shots/(label+'.png'),full_page=True)
     page.wait_for_function("document.querySelector('#tag').textContent==='Offline'")
     assert loc('apply').is_disabled()
+    if args.shots:
+        render(seconds=5)
+        page.locator('main').screenshot(path=args.shots/'offline.png')
+        render(seconds=60)
     page.locator('#video summary').click()
-    assert loc('profile').input_value()=='0'
-    assert '1080p60' in loc('auto').text_content()
-    render(detected=16)
-    loc('choose').click()
-    page.wait_for_timeout(380)
-    assert '/prepare/16/0/0/0/0' in visits
-    render(detected=0)
-    assert loc('choose').is_disabled()
-    render(detected=1)
-    for number,label in [(16,'936p60'),(17,'936p30'),(18,'864p60'),(19,'864p30')]:
-        loc('profile').select_option(str(number))
-        assert loc('profile').locator('option:checked').inner_text().startswith(label)
+    assert loc('profile').count()==0
+    render(detected=1,detectedLabel='1920x1080 at 60 fps H.264')
+    assert '1920x1080' in loc('auto').text_content()
+    render(detected=0,detectedLabel='',detectIssue='AV1 is unsupported.')
+    assert loc('choose').is_disabled() and 'AV1' in loc('formatHelp').inner_text()
+    for number,label in [(16,'1664x936'),(18,'1536x864'),(101,'Enhanced up to 1080p60'),(102,'Enhanced up to 1440p60 HEVC')]:
+        render(detected=number,detectedLabel=label,detectIssue='')
+        assert label in loc('auto').text_content()
         loc('choose').click()
         page.wait_for_timeout(380)
-        assert '/prepare/'+str(number)+'/0/0/0/0' in visits
-    loc('profile').select_option('102')
+        assert visits[-1]=='/prepare/0/0/0/0/0'
+    check('automatic')
     loc('audio').check()
     loc('volume').fill('40')
     assert loc('percent').inner_text()=='40%'
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     loc('color').select_option('2')
     loc('choose').click()
     page.wait_for_timeout(380)
-    assert '/prepare/102/40/4/2/60' in visits
+    assert '/prepare/0/40/4/2/60' in visits
     check('import')
     render(preparing=1,canCancel=1,message='Preparing file 1 of 8. Keep OBS open.')
     assert loc('cancel').is_visible() and not loc('choose').is_visible()
@@ -80,6 +80,7 @@ with sync_playwright() as p:
     render(preparing=0,canCancel=0,custom=1,sound=1,duration=62000,profile=102,
            clip='clip & <video> ' + 'a'*80 + '.mp4',message='Your video is ready.')
     assert page.locator('#clipName video').count()==0
+    assert 'Ready' in loc('fileInfo').inner_text()
     check('ready')
     loc('preview').click()
     page.wait_for_timeout(380)
@@ -100,6 +101,19 @@ with sync_playwright() as p:
     track=dict(name='Twitch',format='1920x1080-60',status='Live',warning=0,ms=0,mb=0,left=0,multi=1,index=0,codec='H.264')
     render(outputs=[track],message='',custom=0,profile=0)
     assert loc('apply').is_enabled() and not loc('choose').is_visible()
+    render(custom=1,outputs=[dict(track,fallback=1)],adapting=1,converting='1280x720 at 60 fps H.264')
+    assert '1280x720' in loc('reason').inner_text() and loc('apply').is_enabled()
+    assert loc('tag').inner_text()=='Live' and loc('cancel').is_visible()
+    render(adapting=0,target=60,missing='1280x720 at 60 fps H.264')
+    assert 'after this delay' in loc('reason').inner_text() and 'countdown' in loc('reason').inner_text()
+    render(target=0,missing='',adaptIssue='Automatic preparation paused.')
+    loc('retryVideo').click()
+    page.wait_for_timeout(380)
+    assert visits[-1]=='/retry-video'
+    render(overlay=30,outputs=[track],adaptIssue='')
+    assert '00:30' in loc('reason').inner_text() and not loc('retryVideo').is_visible()
+    render(overlay=0,outputs=[track],custom=0)
+    assert not loc('fallback').is_visible()
     page.locator('#video summary').click()
     loc('seconds').fill('601')
     assert loc('apply').is_disabled()

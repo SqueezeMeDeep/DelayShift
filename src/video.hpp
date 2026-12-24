@@ -2,6 +2,7 @@
 #pragma once
 #include "control.hpp"
 #include "media.hpp"
+#include "variants.hpp"
 #include <future>
 
 static std::map<std::string, DefaultSet> defaults;
@@ -56,6 +57,7 @@ static fs::path findFFmpeg() {
 static fs::path slotPath(int n) {
     return local / (n == 1 ? "clip-a" : "clip-b");
 }
+static void forgetAdaptation();
 static void activate(int n, CustomSet set) {
     auto temp = local / "active.tmp";
     std::ofstream out(temp, std::ios::binary);
@@ -64,6 +66,7 @@ static void activate(int n, CustomSet set) {
     if (!out || !MoveFileExW(temp.c_str(), (local / "active").c_str(),
                              MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
         throw std::runtime_error("Cannot save selection");
+    forgetAdaptation();
     slot = n;
     selected = std::move(set);
 }
@@ -76,8 +79,11 @@ static void resetMedia() {
         std::error_code ec;
         if (fs::is_symlink(path, ec))
             continue;
-        for (auto f : formats)
+        for (auto f : formats) {
             fs::remove(path / f.filename(), ec);
+            fs::remove(marker(path, f), ec);
+            fs::remove(path / (f.filename() + ".partial"), ec);
+        }
         fs::remove(path / "preview.mp4", ec);
         fs::remove(path / "clip.txt", ec);
         fs::remove(path / "audio.aac", ec);
@@ -96,10 +102,12 @@ static void loadSelection() {
 // Arguments are internal constants. Pass paths as quoted arguments directly
 // to the selected executable, with no shell or embedded user filters.
 static bool convert(const fs::path &exe, const fs::path &input, const fs::path &dest, const Args &args,
-                    bool loop = false) {
-    if (cancelled)
+                    bool loop = false, int inputFps = 0, const std::atomic<bool> *stop = &cancelled) {
+    if (stop->load())
         return false;
     std::wstring cmd = L"\"" + exe.wstring() + L"\" -nostdin -v error -y -protocol_whitelist file ";
+    if (inputFps)
+        cmd += L"-threads 2 -filter_threads 1 -r " + std::to_wstring(inputFps) + L" ";
     if (loop)
         cmd += L"-stream_loop -1 ";
     if (!input.empty())
@@ -119,7 +127,7 @@ static bool convert(const fs::path &exe, const fs::path &input, const fs::path &
     auto begun = GetTickCount64();
     DWORD status;
     while ((status = WaitForSingleObject(child.hProcess, 100)) == WAIT_TIMEOUT) {
-        if (cancelled || GetTickCount64() - begun > 60ull * 60 * 1000) {
+        if (stop->load() || GetTickCount64() - begun > 60ull * 60 * 1000) {
             TerminateProcess(child.hProcess, 1);
             WaitForSingleObject(child.hProcess, 3000);
             break;
@@ -128,9 +136,10 @@ static bool convert(const fs::path &exe, const fs::path &input, const fs::path &
     DWORD code = 1;
     GetExitCodeProcess(child.hProcess, &code);
     CloseHandle(child.hProcess);
-    return status == WAIT_OBJECT_0 && !cancelled && code == 0 && fs::is_regular_file(dest) &&
+    return status == WAIT_OBJECT_0 && !stop->load() && code == 0 && fs::is_regular_file(dest) &&
            fs::file_size(dest) > 0;
 }
+#include "background.hpp"
 static void previewVideo() {
     auto file = slotPath(slot) / "preview.mp4";
     if (!slot || !custom() || !fs::is_regular_file(file)) {
@@ -142,6 +151,14 @@ static void previewVideo() {
                                                  : "No MP4 player available.";
 }
 static void prepareVideo(Import edit) {
+    if (!edit.preset) {
+        auto detected = configuredFormat();
+        if (!detected.preset) {
+            message = detected.issue;
+            return;
+        }
+        edit.preset = detected.preset;
+    }
     int preset = edit.preset;
     bool audio = edit.volume > 0;
     std::string font;
@@ -194,6 +211,7 @@ static void prepareVideo(Import edit) {
     stageIndex = 1;
     stages = int(formatsToBuild.size()) + int(audio) + 1;
     worker = std::async(std::launch::async, [=]() {
+        clearVariants(dir);
         if (!audio)
             fs::remove(dir / "audio.aac");
         for (auto f : formatsToBuild) {
@@ -227,7 +245,9 @@ static void choose(int preset, bool audio) {
 static void checkPrep(bool streaming) {
     if (!preparing())
         return;
-    if (streaming && !loading)
+    // OBS can be started during import. Preserve the packet path and finish
+    // preparing the file. A pending replacement cannot override a live clip.
+    if (streaming && !loading && custom())
         cancelled = true;
     if (worker.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
         if (!loading) {
@@ -262,6 +282,7 @@ static void checkPrep(bool streaming) {
     cancelled = false;
 }
 static void stopPrep() {
+    stopAdaptation();
     cancelled = true;
     if (preparing()) {
         worker.wait();
@@ -271,6 +292,11 @@ static void stopPrep() {
     cancelled = false;
 }
 static void mediaStatus(std::ostringstream &out) {
+    if (custom())
+        out << ",\"readyFormats\":\""
+            << (selected.reels.size() == 1 ? describe(selected.preset)
+                                           : std::to_string(selected.reels.size()) + " qualities")
+            << "\"";
     out << ",\"custom\":" << custom() << ",\"clip\":\"" << jsonText(selected.name)
         << "\",\"sound\":" << selected.sound << ",\"duration\":" << selected.milliseconds
         << ",\"overlay\":" << selected.overlay << ",\"volume\":" << selected.volume

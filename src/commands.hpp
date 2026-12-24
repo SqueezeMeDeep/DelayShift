@@ -40,6 +40,8 @@ inline int actionFor(std::string_view path) {
         return -1;
     if (path == "/reset")
         return -4;
+    if (path == "/retry-video")
+        return -11;
     if (path == "/cancel")
         return -7;
     for (std::string_view prefix : {"/test/", "/save/", "/delay/", "/choose/mute/", "/choose/audio/"}) {

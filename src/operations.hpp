@@ -48,6 +48,9 @@ static void advanceDemo() {
 }
 #include "adapt.hpp"
 static void extraStatus(std::ostringstream &out) {
+    const bool onAir = (obs_frontend_streaming_active && obs_frontend_streaming_active()) ||
+                       (obs_frontend_recording_active && obs_frontend_recording_active());
+    out << ",\"onAir\":" << onAir;
     const auto configured = outputs.empty() ? configuredFormat() : Prediction{};
     const auto id = outputs.empty() ? configured.preset : detectFormat();
     out << ",\"detected\":" << id << ",\"demo\":" << bool(demo) << ",\"detectedLabel\":\""

@@ -514,7 +514,7 @@ API const char *obs_module_name() {
     return "DelayShift";
 }
 API const char *obs_module_description() {
-    return "DelayShift 0.7.2 for OBS 33. Add or end stream delay while live.";
+    return "DelayShift 0.7.3 for OBS 33. Add or end stream delay while live.";
 }
 API const char *obs_module_author() {
     return "DelayShift";
@@ -523,7 +523,7 @@ using LogFunction = void (*)(int, const char *, ...);
 static LogFunction obsLog = nullptr;
 static bool failed(const char *step, const char *detail = "") {
     if (obsLog)
-        obsLog(100, "[DelayShift] 0.7.2 could not start. %s %s", step, detail);
+        obsLog(100, "[DelayShift] 0.7.3 could not start. %s %s", step, detail);
     return false;
 }
 API bool obs_module_load() {
@@ -545,7 +545,7 @@ API bool obs_module_load() {
     FRONT_SYMBOLS(UI)
     const auto version = obs_get_version();
     if (obsLog)
-        obsLog(300, "[DelayShift] 0.7.2 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
+        obsLog(300, "[DelayShift] 0.7.3 starting on OBS %u.%u.%u", version >> 24, (version >> 16) & 255,
                version & 65535);
     if ((version >> 16) != (33u << 8))
         return failed("This build targets OBS Studio 33.0.x.");

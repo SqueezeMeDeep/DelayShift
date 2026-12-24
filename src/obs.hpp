@@ -44,6 +44,7 @@ using Menu = void (*)(void *);
  X(void,obs_encoder_packet_ref,(Packet*,Packet*)) X(void,obs_encoder_packet_release,(Packet*)) X(void*,bmalloc,(size_t)) \
  X(size_t,obs_hotkey_register_frontend,(const char*,const char*,Hot,void*)) X(void,obs_hotkey_unregister,(size_t))
 #define FRONT_SYMBOLS(X) \
+ X(bool,obs_frontend_streaming_active,()) X(bool,obs_frontend_recording_active,()) \
  X(void*,obs_frontend_get_profile_config,()) \
  X(void,obs_frontend_add_tools_menu_item,(const char*,Menu,void*)) \
  X(void,obs_frontend_add_event_callback,(Event,void*)) X(void,obs_frontend_remove_event_callback,(Event,void*))
